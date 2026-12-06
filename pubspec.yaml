@@ -27,7 +27,7 @@ dependencies:
   shared_preferences: ^2.2.2
   
   # Toast
-  fluttertoast: ^8.2.14
+  fluttertoast: ^10.0.3
 
   # QR Code Generation
   qr_flutter: ^4.1.0
