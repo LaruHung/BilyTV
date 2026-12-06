@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import '../../../../services/update_service.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import '../../../../services/app_log.dart';
 import '../widgets/setting_action_row.dart';
 
+/// 關於：顯示版本與詳細日誌開關。
+///
+/// 本機版已移除 App 內更新；更新由管理電腦以 adb 安裝新版 APK。
 class AboutSettings extends StatefulWidget {
   final VoidCallback onMoveUp;
   final FocusNode? sidebarFocusNode;
@@ -18,9 +21,10 @@ class AboutSettings extends StatefulWidget {
 }
 
 class _AboutSettingsState extends State<AboutSettings> {
-  bool _isCheckingUpdate = false;
   String _currentVersion = '';
-  final FocusNode _buttonFocusNode = FocusNode();
+  bool _verbose = AppLog.verbose;
+  final FocusNode _versionFocusNode = FocusNode();
+  final FocusNode _logFocusNode = FocusNode();
 
   @override
   void initState() {
@@ -30,47 +34,24 @@ class _AboutSettingsState extends State<AboutSettings> {
 
   @override
   void dispose() {
-    _buttonFocusNode.dispose();
+    _versionFocusNode.dispose();
+    _logFocusNode.dispose();
     super.dispose();
   }
 
   Future<void> _loadCurrentVersion() async {
-    final version = await UpdateService.getCurrentVersion();
-    if (mounted) setState(() => _currentVersion = version);
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() => _currentVersion = '${info.version}+${info.buildNumber}');
+      }
+    } catch (_) {}
   }
 
-  Future<void> _checkForUpdate() async {
-    setState(() => _isCheckingUpdate = true);
-
-    final result = await UpdateService.checkForUpdate();
-
-    if (!mounted) return;
-    setState(() => _isCheckingUpdate = false);
-
-    if (result.error != null) {
-      Fluttertoast.showToast(
-        msg: result.error!,
-        toastLength: Toast.LENGTH_LONG,
-        gravity: ToastGravity.CENTER,
-      );
-      return;
-    }
-
-    if (result.hasUpdate && result.updateInfo != null) {
-      UpdateService.showUpdateDialog(
-        context,
-        result.updateInfo!,
-        onUpdate: () {
-          UpdateService.showDownloadProgress(context, result.updateInfo!);
-        },
-      );
-    } else {
-      Fluttertoast.showToast(
-        msg: '已是最新版本',
-        toastLength: Toast.LENGTH_SHORT,
-        gravity: ToastGravity.CENTER,
-      );
-    }
+  Future<void> _toggleVerbose() async {
+    final next = !_verbose;
+    await AppLog.setVerbose(next);
+    if (mounted) setState(() => _verbose = next);
   }
 
   @override
@@ -79,16 +60,24 @@ class _AboutSettingsState extends State<AboutSettings> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SettingActionRow(
-          label: '检查更新',
-          value: '当前版本: $_currentVersion',
-          buttonLabel: _isCheckingUpdate ? '检查中...' : '检查',
+          label: '版本',
+          value: '${_currentVersion.isEmpty ? '-' : _currentVersion}（更新：由管理電腦以 adb 安裝）',
+          buttonLabel: '—',
           autofocus: true,
-          focusNode: _buttonFocusNode,
+          focusNode: _versionFocusNode,
           isFirst: true,
-          isLast: true,
           onMoveUp: widget.onMoveUp,
           sidebarFocusNode: widget.sidebarFocusNode,
-          onTap: _isCheckingUpdate ? null : _checkForUpdate,
+          onTap: null,
+        ),
+        SettingActionRow(
+          label: '詳細日誌',
+          value: _verbose ? '已開啟（排查問題用，平常建議關閉）' : '已關閉（只記錄警告與錯誤）',
+          buttonLabel: _verbose ? '關閉' : '開啟',
+          focusNode: _logFocusNode,
+          isLast: true,
+          sidebarFocusNode: widget.sidebarFocusNode,
+          onTap: _toggleVerbose,
         ),
       ],
     );
