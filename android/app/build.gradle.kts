@@ -43,6 +43,13 @@ android {
         }
     }
 
+    // Keep the universal APK ARM-only (some AARs ship x86_64 libs regardless of abiFilters).
+    packaging {
+        jniLibs {
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (keyPropertiesFile.exists()) {
