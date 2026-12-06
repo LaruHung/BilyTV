@@ -3,7 +3,6 @@ import 'package:bili_tv_app/core/plugin/plugin.dart';
 import 'package:bili_tv_app/core/plugin/plugin_manager.dart';
 import 'package:bili_tv_app/core/plugin/plugin_store.dart';
 import 'package:bili_tv_app/core/focus/focus_navigation.dart';
-import 'package:bili_tv_app/services/local_server.dart';
 
 /// 插件设置页
 class PluginsSettingsTab extends StatefulWidget {
@@ -27,35 +26,11 @@ class _PluginsSettingsTabState extends State<PluginsSettingsTab> {
       );
     }
 
-    final serverAddress = LocalServer.instance.address ?? 'http://TV_IP:3322';
-
     return ListView(
       padding: const EdgeInsets.all(20),
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       children: [
-        // 提示信息
-        Container(
-          padding: const EdgeInsets.all(12),
-          margin: const EdgeInsets.only(bottom: 16),
-          decoration: BoxDecoration(
-            color: Colors.blue.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.blue.withValues(alpha: 0.5)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.devices, color: Colors.blue, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '使用手机或电脑访问 $serverAddress 设置去广告增强和弹幕屏蔽功能',
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ),
-            ],
-          ),
-        ),
         // 插件列表
         ..._pluginManager.plugins.asMap().entries.map((entry) {
           final index = entry.key;

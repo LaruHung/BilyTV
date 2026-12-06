@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/plugin/plugin_types.dart';
-import '../services/local_server.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 /// 弹幕屏蔽插件
 ///
@@ -37,13 +37,12 @@ class DanmakuEnhancePlugin extends DanmakuPlugin {
   @override
   Future<void> onEnable() async {
     await _loadConfig();
-    debugPrint('✅ 弹幕屏蔽已启用');
-    debugPrint('📋 屏蔽词: ${_config.blockKeywords}');
+    AppLog.d('✅ 弹幕屏蔽已启用');
   }
 
   @override
   Future<void> onDisable() async {
-    debugPrint('🔴 弹幕屏蔽已禁用');
+    AppLog.d('🔴 弹幕屏蔽已禁用');
   }
 
   Future<void> _loadConfig() async {
@@ -53,7 +52,7 @@ class DanmakuEnhancePlugin extends DanmakuPlugin {
       try {
         _config = DanmakuBlockConfig.fromJson(jsonDecode(jsonStr));
       } catch (e) {
-        debugPrint('Error loading config: $e');
+        AppLog.w('Error loading config: $e');
       }
     }
   }
@@ -191,36 +190,12 @@ class _DanmakuBlockSettingsState extends State<_DanmakuBlockSettings> {
   @override
   Widget build(BuildContext context) {
     final config = widget.plugin._config;
-    final serverAddress = LocalServer.instance.address ?? 'http://TV_IP:3322';
 
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 提示信息
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.blue.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue.withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.phone_android, color: Colors.blue, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '推荐使用手机访问 $serverAddress 进行管理',
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
           // 开关
           SwitchListTile(
             title: const Text('启用弹幕屏蔽', style: TextStyle(color: Colors.white)),
