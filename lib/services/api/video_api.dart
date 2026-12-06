@@ -106,7 +106,8 @@ class VideoApi {
 
   /// 獲取我建立的收藏夾（需要登入）
   /// 返回 [{'id': int, 'title': String, 'count': int}]
-  static Future<List<Map<String, dynamic>>> getFavFolders() async {
+  /// 失敗回傳 null（可重試），成功但沒有收藏夾回傳空清單。
+  static Future<List<Map<String, dynamic>>?> getFavFolders() async {
     final mid = AuthService.mid;
     if (!AuthService.isLoggedIn || mid == null) return [];
     try {
@@ -116,11 +117,8 @@ class VideoApi {
         ),
         headers: BaseApi.getHeaders(withCookie: true),
       );
-      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
-        BaseApi.logApiFailure('getFavFolders', response);
-        return [];
-      }
-      final json = jsonDecode(response.body);
+      final json = BaseApi.okJson('getFavFolders', response);
+      if (json == null) return null;
       final list = json['data']?['list'] as List? ?? [];
       return list
           .whereType<Map>()
@@ -135,7 +133,7 @@ class VideoApi {
           .toList();
     } catch (e) {
       AppLog.w('getFavFolders error', e.runtimeType);
-      return [];
+      return null;
     }
   }
 
@@ -153,11 +151,9 @@ class VideoApi {
         ),
         headers: BaseApi.getHeaders(withCookie: true),
       );
-      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
-        BaseApi.logApiFailure('getFavVideos', response);
-        return {'list': <Video>[], 'hasMore': false};
-      }
-      final json = jsonDecode(response.body);
+      final json = BaseApi.okJson('getFavVideos', response);
+      if (json == null)
+        return {'list': <Video>[], 'hasMore': true, 'error': true};
       final data = json['data'] as Map<String, dynamic>? ?? {};
       final medias = data['medias'] as List? ?? [];
       final videos = <Video>[];
@@ -166,13 +162,14 @@ class VideoApi {
         // type 2 = 影片；attr != 0 通常為已失效
         if (BaseApi.toInt(m['type']) != 2) continue;
         final bvid = (m['bvid'] ?? m['bv_id'] ?? '').toString();
-        if (bvid.isEmpty || BaseApi.toInt(m['attr']) != 0) continue;
+        final title = (m['title'] ?? '').toString();
+        if (bvid.isEmpty || title == '已失效视频' || title == '已失效影片') continue;
         final upper = m['upper'] as Map? ?? {};
         final cnt = m['cnt_info'] as Map? ?? {};
         videos.add(
           Video(
             bvid: bvid,
-            title: (m['title'] ?? '').toString(),
+            title: title,
             pic: BaseApi.fixPicUrl((m['cover'] ?? '').toString()),
             ownerName: (upper['name'] ?? '').toString(),
             ownerFace: BaseApi.fixPicUrl((upper['face'] ?? '').toString()),
@@ -187,7 +184,7 @@ class VideoApi {
       return {'list': videos, 'hasMore': data['has_more'] == true};
     } catch (e) {
       AppLog.w('getFavVideos error', e.runtimeType);
-      return {'list': <Video>[], 'hasMore': false};
+      return {'list': <Video>[], 'hasMore': true, 'error': true};
     }
   }
 
@@ -215,8 +212,8 @@ class VideoApi {
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
-      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
-        BaseApi.logApiFailure('getHistory', response);
+      if (BaseApi.okJson('getHistory', response) == null) {
+        // 失敗已記錄（只記 HTTP 狀態與錯誤碼）
       }
 
       if (response.statusCode == 200) {
@@ -342,8 +339,8 @@ class VideoApi {
         ),
         headers: BaseApi.getHeaders(withCookie: true),
       );
-      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
-        BaseApi.logApiFailure('getDynamicFeed', response);
+      if (BaseApi.okJson('getDynamicFeed', response) == null) {
+        // 失敗已記錄（只記 HTTP 狀態與錯誤碼）
       }
 
       if (response.statusCode == 200) {

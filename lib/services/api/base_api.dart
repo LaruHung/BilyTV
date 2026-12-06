@@ -80,15 +80,28 @@ class BaseApi {
     return headers;
   }
 
-  /// 記錄 API 失敗原因：只記 API 名稱、HTTP 狀態與 B 站錯誤碼／訊息，不記參數或內容。
+  /// 解析回應：HTTP 200 且頂層 code == 0 才回傳 JSON，否則記錄失敗並回傳 null。
+  static Map<String, dynamic>? okJson(String api, http.Response res) {
+    if (res.statusCode == 200) {
+      try {
+        final json = jsonDecode(res.body);
+        if (json is Map<String, dynamic> && json['code'] == 0) return json;
+      } catch (_) {}
+    }
+    logApiFailure(api, res);
+    return null;
+  }
+
+  /// 記錄 API 失敗原因：只記 API 名稱、HTTP 狀態、數字 code 或回應類別，不記訊息與內容。
   static void logApiFailure(String api, http.Response res) {
     String detail;
     try {
       final json = jsonDecode(res.body);
-      detail = 'code=${json['code']} msg=${json['message']}';
+      final code = json is Map ? json['code'] : null;
+      detail = code is int ? 'code=$code' : 'JSON without code';
     } catch (_) {
       detail = res.body.trimLeft().startsWith('<')
-          ? 'non-JSON (HTML, likely risk control)'
+          ? 'HTML (likely risk control)'
           : 'non-JSON';
     }
     AppLog.w('API $api failed: HTTP ${res.statusCode} $detail');

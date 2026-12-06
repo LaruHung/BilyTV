@@ -245,7 +245,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                       onTap: () => _handleSideBarTap(index), // 按確定鍵才重新整理
                       // 使用者標籤按右鍵導航到設定分類標籤
-                      onMoveRight: index == 5
+                      onMoveRight: index == 4
+                          ? () => _favoritesTabKey.currentState?.focusFirst()
+                          : index == 5
                           ? () {
                               _liveTabKey.currentState?.focusFirstItem();
                             }

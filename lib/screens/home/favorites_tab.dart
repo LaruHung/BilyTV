@@ -79,20 +79,57 @@ class FavoritesTabState extends State<FavoritesTab> {
     }
   }
 
+  int? _ownerMid; // 目前資料所屬帳號；帳號改變即清除
+  bool _loadError = false;
+
+  void _resetForAccount() {
+    _loadToken++; // 使舊請求失效
+    _folders = [];
+    _videos = [];
+    _folderIndex = 0;
+    _page = 1;
+    _hasMore = false;
+    _loadError = false;
+  }
+
+  /// 讓側邊欄按右鍵時進入目前收藏夾
+  void focusFirst() {
+    if (_folders.isNotEmpty) {
+      _folderNode(_folderIndex).requestFocus();
+    } else if (_videos.isNotEmpty) {
+      _videoNode(0).requestFocus();
+    }
+  }
+
   /// 公開的重新整理方法 - 供外部呼叫
   Future<void> refresh() async {
-    _hasLoaded = true;
     if (!AuthService.isLoggedIn) {
-      if (mounted) setState(() {});
+      _hasLoaded = false; // 登入後再進來要重新載入
+      _ownerMid = null;
+      if (mounted) setState(_resetForAccount);
       return;
     }
+    _hasLoaded = true;
+    final mid = AuthService.mid;
+    if (mid != _ownerMid) {
+      setState(_resetForAccount);
+      _ownerMid = mid;
+    }
+    final keepId = _folders.isNotEmpty
+        ? _folders[_folderIndex]['id'] as int
+        : null;
+    final token = ++_loadToken;
     setState(() => _loadingFolders = true);
     final folders = await VideoApi.getFavFolders();
-    if (!mounted) return;
+    if (!mounted || token != _loadToken || mid != AuthService.mid) return;
     setState(() {
-      _folders = folders;
       _loadingFolders = false;
-      if (_folderIndex >= _folders.length) _folderIndex = 0;
+      _loadError = folders == null;
+      _folders = folders ?? [];
+      final idx = keepId == null
+          ? -1
+          : _folders.indexWhere((f) => f['id'] == keepId);
+      _folderIndex = idx >= 0 ? idx : 0;
     });
     await _loadVideos(reset: true);
   }
@@ -104,35 +141,55 @@ class FavoritesTabState extends State<FavoritesTab> {
   }
 
   Future<void> _loadVideos({required bool reset}) async {
+    final token = ++_loadToken; // 切換收藏夾或帳號時丟棄舊回應
     if (_folders.isEmpty) {
       setState(() {
         _videos = [];
         _hasMore = false;
+        _loadingVideos = false;
       });
       return;
     }
-    final token = ++_loadToken; // 切換收藏夾時丟棄舊回應
-    final page = reset ? 1 : _page + 1;
+    final mid = AuthService.mid;
+    final folderId = _folders[_folderIndex]['id'] as int;
+    var page = reset ? 1 : _page + 1;
     setState(() {
       _loadingVideos = true;
       if (reset) {
         _videos = [];
-        _page = 1;
+        _page = 0;
+        _hasMore = true;
       }
     });
-    final result = await VideoApi.getFavVideos(
-      mediaId: _folders[_folderIndex]['id'] as int,
-      pn: page,
-    );
-    if (!mounted || token != _loadToken) return;
-    final list = result['list'] as List<Video>;
-    setState(() {
+    // 某頁可能全是失效／非影片項目：最多連續往後讀 3 頁，或讀到足夠一屏
+    for (var tries = 0; tries < 3; tries++) {
+      final result = await VideoApi.getFavVideos(mediaId: folderId, pn: page);
+      if (!mounted ||
+          token != _loadToken ||
+          mid != AuthService.mid ||
+          _folders.isEmpty ||
+          _folders[_folderIndex]['id'] != folderId) {
+        return;
+      }
+      if (result['error'] == true) {
+        setState(() {
+          _loadingVideos = false;
+          _loadError = _videos.isEmpty;
+        }); // 保留原頁碼，捲動或重新整理可重試
+        return;
+      }
+      final list = result['list'] as List<Video>;
       final existing = _videos.map((v) => v.bvid).toSet();
-      _videos.addAll(list.where((v) => !existing.contains(v.bvid)));
-      _page = page;
-      _hasMore = result['hasMore'] == true && list.isNotEmpty;
-      _loadingVideos = false;
-    });
+      setState(() {
+        _videos.addAll(list.where((v) => !existing.contains(v.bvid)));
+        _page = page;
+        _hasMore = result['hasMore'] == true;
+        _loadError = false;
+      });
+      if (!_hasMore || _videos.length >= 12) break;
+      page++;
+    }
+    if (mounted && token == _loadToken) setState(() => _loadingVideos = false);
     if (reset && _scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
@@ -177,7 +234,15 @@ class FavoritesTabState extends State<FavoritesTab> {
     return Focus(
       focusNode: _folderNode(i),
       onKeyEvent: (_, e) => _onFolderKey(i, e),
-      onFocusChange: (_) => setState(() {}),
+      onFocusChange: (has) {
+        setState(() {});
+        if (has) {
+          Scrollable.ensureVisible(
+            _folderNode(i).context!,
+            duration: const Duration(milliseconds: 200),
+          );
+        }
+      },
       child: Builder(
         builder: (ctx) {
           final focused = Focus.of(ctx).hasFocus;
@@ -267,7 +332,11 @@ class FavoritesTabState extends State<FavoritesTab> {
     if (_loadingFolders && _folders.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_folders.isEmpty) return _empty('沒有收藏夾', '或讀取失敗，請按確定鍵重新整理');
+    if (_folders.isEmpty) {
+      return _loadError
+          ? _empty('讀取收藏失敗', '請在側邊欄的收藏圖示按確定鍵重試')
+          : _empty('沒有收藏夾', '');
+    }
 
     return Stack(
       children: [
@@ -347,12 +416,13 @@ class FavoritesTabState extends State<FavoritesTab> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                SizedBox(
-                  height: 44,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _folders.length,
-                    itemBuilder: (_, i) => _buildFolderChip(i),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: List.generate(
+                      _folders.length,
+                      (i) => _buildFolderChip(i),
+                    ),
                   ),
                 ),
               ],
