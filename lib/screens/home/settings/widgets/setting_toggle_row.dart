@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/focus/focus_navigation.dart';
 
-/// 设置页开关行组件
+/// 設定頁開關行元件
 ///
-/// 使用统一的焦点管理系统
+/// 使用統一的焦點管理系統
 class SettingToggleRow extends StatelessWidget {
   final String label;
   final String? subtitle;

@@ -7,7 +7,7 @@ class ConditionalMarquee extends StatelessWidget {
   final double blankSpace;
   final double velocity;
   final int? maxLines;
-  final bool alwaysScroll; // 如果为 true，则强制滚动（不推荐，除非无法计算宽度）
+  final bool alwaysScroll; // 如果為 true，則強制滾動（不推薦，除非無法計算寬度）
 
   const ConditionalMarquee({
     super.key,
@@ -27,19 +27,19 @@ class ConditionalMarquee extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 使用 TextPainter 测量文本宽度
+        // 使用 TextPainter 測量文字寬度
         final textPainter = TextPainter(
           text: TextSpan(text: text, style: style),
           maxLines: 1,
           textDirection: TextDirection.ltr,
         )..layout(minWidth: 0, maxWidth: double.infinity);
 
-        // 如果文本宽度超出了容器的最大宽度，使用 Marquee
+        // 如果文字寬度超出了容器的最大寬度，使用 Marquee
         if (textPainter.width > constraints.maxWidth) {
           return _buildMarquee();
         }
 
-        // 否则显示普通文本
+        // 否則顯示普通文字
         return Text(
           text,
           style: style,
@@ -58,7 +58,7 @@ class ConditionalMarquee extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       blankSpace: blankSpace,
       velocity: velocity,
-      pauseAfterRound: const Duration(seconds: 2), // 停顿久一点
+      pauseAfterRound: const Duration(seconds: 2), // 停頓久一點
       startPadding: 0.0,
       accelerationDuration: const Duration(milliseconds: 500),
       accelerationCurve: Curves.linear,

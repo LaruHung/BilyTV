@@ -91,7 +91,7 @@ class _QualityPickerSheetState extends State<QualityPickerSheet> {
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                '画质',
+                '畫質',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 18,

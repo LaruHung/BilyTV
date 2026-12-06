@@ -4,7 +4,7 @@ import 'package:bili_tv_app/core/plugin/plugin_manager.dart';
 import 'package:bili_tv_app/core/plugin/plugin_store.dart';
 import 'package:bili_tv_app/core/focus/focus_navigation.dart';
 
-/// 插件设置页
+/// 外掛設定頁
 class PluginsSettingsTab extends StatefulWidget {
   final VoidCallback? onMoveUp;
   final FocusNode? sidebarFocusNode;
@@ -22,7 +22,7 @@ class _PluginsSettingsTabState extends State<PluginsSettingsTab> {
   Widget build(BuildContext context) {
     if (_pluginManager.plugins.isEmpty) {
       return const Center(
-        child: Text('暂无插件', style: TextStyle(color: Colors.white70)),
+        child: Text('暫無外掛', style: TextStyle(color: Colors.white70)),
       );
     }
 
@@ -31,7 +31,7 @@ class _PluginsSettingsTabState extends State<PluginsSettingsTab> {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       children: [
-        // 插件列表
+        // 外掛列表
         ..._pluginManager.plugins.asMap().entries.map((entry) {
           final index = entry.key;
           final plugin = entry.value;

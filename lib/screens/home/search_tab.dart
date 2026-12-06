@@ -3,11 +3,11 @@ import '../../widgets/time_display.dart';
 import 'search/search_keyboard_view.dart';
 import 'search/search_results_view.dart';
 
-/// 搜索 Tab
+/// 搜尋 Tab
 class SearchTab extends StatefulWidget {
   final FocusNode? sidebarFocusNode;
-  final VoidCallback? onBackToHome; // 搜索键盘界面按返回 → 回主页
-  final bool Function()? shouldHandleBack; // 返回 true 表示搜索结果界面，HomeScreen 不处理返回
+  final VoidCallback? onBackToHome; // 搜尋鍵盤介面按返回 → 回主頁
+  final bool Function()? shouldHandleBack; // 返回 true 表示搜尋結果介面，HomeScreen 不處理返回
 
   const SearchTab({
     super.key,
@@ -20,34 +20,34 @@ class SearchTab extends StatefulWidget {
   State<SearchTab> createState() => SearchTabState();
 }
 
-// 公开状态类，以便 HomeScreen 可以调用 handleBack
+// 公開狀態類，以便 HomeScreen 可以呼叫 handleBack
 class SearchTabState extends State<SearchTab> {
   String _searchText = '';
-  bool _showResults = false; // true: 显示视频结果, false: 显示建议
+  bool _showResults = false; // true: 顯示影片結果, false: 顯示建議
 
-  // 防止返回键重复处理
+  // 防止返回鍵重複處理
   DateTime? _lastBackHandled;
 
-  /// 处理返回键，返回 true 表示已处理（结果界面回到键盘），返回 false 表示未处理（应该回主页）
+  /// 處理返回鍵，返回 true 表示已處理（結果介面回到鍵盤），返回 false 表示未處理（應該回主頁）
   bool handleBack() {
-    // 如果刚刚被 TvVideoCard.onBack 处理过, 不再重复处理
+    // 如果剛剛被 TvVideoCard.onBack 處理過, 不再重複處理
     if (_lastBackHandled != null &&
         DateTime.now().difference(_lastBackHandled!) <
             const Duration(milliseconds: 100)) {
-      return true; // 已处理，不要再跳主页
+      return true; // 已處理，不要再跳主頁
     }
 
     if (_showResults) {
-      // 结果界面 → 回到键盘
+      // 結果介面 → 回到鍵盤
       _backToKeyboard();
       return true;
     }
-    // 键盘界面 → 让 HomeScreen 处理（回主页）
+    // 鍵盤介面 → 讓 HomeScreen 處理（回主頁）
     return false;
   }
 
   void _backToKeyboard() {
-    _lastBackHandled = DateTime.now(); // 记录处理时间，防止重复
+    _lastBackHandled = DateTime.now(); // 記錄處理時間，防止重複
     setState(() {
       _showResults = false;
       // _searchText remains to show what was searched, allowing modification

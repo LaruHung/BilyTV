@@ -3,7 +3,7 @@ import '../../services/auth_service.dart';
 import 'login/login_view.dart';
 import 'settings/settings_view.dart';
 
-/// 登录 Tab / 用户设置 Tab
+/// 登入 Tab / 使用者設定 Tab
 class LoginTab extends StatefulWidget {
   final FocusNode? sidebarFocusNode;
   final VoidCallback? onLoginSuccess;
@@ -18,7 +18,7 @@ class LoginTabState extends State<LoginTab> {
   final GlobalKey<SettingsViewState> _settingsKey =
       GlobalKey<SettingsViewState>();
 
-  /// 请求第一个分类标签的焦点（用于从侧边栏导航）
+  /// 請求第一個分類標籤的焦點（用於從側邊欄導航）
   void focusFirstCategory() {
     if (AuthService.isLoggedIn) {
       _settingsKey.currentState?.focusFirstCategory();

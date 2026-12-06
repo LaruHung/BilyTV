@@ -60,7 +60,7 @@ class _SplashScreenState extends State<SplashScreen> {
               width: 640,
               height: 360,
             );
-            // 參數須與 TvVideoCard 完全一致，快取才能命中
+            // 引數須與 TvVideoCard 完全一致，快取才能命中
             final provider = CachedNetworkImageProvider(
               optimizedUrl,
               maxWidth: 360,

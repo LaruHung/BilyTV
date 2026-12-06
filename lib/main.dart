@@ -12,11 +12,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppLog.init();
 
-  // 🔥 增大图片内存缓存，防止播放视频时主页图片被回收
-  PaintingBinding.instance.imageCache.maximumSize = 500; // 500张图片
+  // 🔥 增大圖片記憶體快取，防止播放影片時主頁圖片被回收
+  PaintingBinding.instance.imageCache.maximumSize = 500; // 500張圖片
   PaintingBinding.instance.imageCache.maximumSizeBytes = 200 << 20; // 200MB
 
-  // 初始化插件管理器并注册插件（本機版已移除空降助手 SponsorBlock）
+  // 初始化外掛管理器並註冊外掛（本機版已移除空降助手 SponsorBlock）
   final pluginManager = PluginManager();
   await pluginManager.init();
   pluginManager.register(AdFilterPlugin());

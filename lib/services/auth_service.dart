@@ -49,7 +49,7 @@ class AuthService {
         await _migrateLegacy();
       }
     } catch (e) {
-      // 加密記錄損毀或 Keystore 金鑰失效（例如還原到另一台裝置）：清除並要求重登
+      // 加密記錄損毀或 Keystore 金鑰失效（例如還原到另一臺裝置）：清除並要求重登
       AppLog.w('Auth: secure session unreadable, cleared', e);
       _session = const _Session.empty();
       try {
@@ -87,7 +87,7 @@ class AuthService {
     _session = next;
   }
 
-  /// 是否已登录
+  /// 是否已登入
   static bool get isLoggedIn =>
       _session.sessdata != null && _session.sessdata!.isNotEmpty;
 
@@ -99,7 +99,7 @@ class AuthService {
   static String? get uname => _session.uname;
   static bool get isVip => _session.isVip;
 
-  /// 保存 TV 登录凭证：只由這次登入回應建構，整筆取代舊記錄。
+  /// 儲存 TV 登入憑證：只由這次登入回應建構，整筆取代舊記錄。
   static Future<void> saveLoginCredentials({
     required String accessToken,
     required String refreshToken, // 不持久化（目前無使用者）
@@ -132,7 +132,7 @@ class AuthService {
     );
   }
 
-  /// 保存用户信息 (从 nav 接口获取)
+  /// 儲存使用者資訊 (從 nav 介面獲取)
   static Future<void> saveUserInfo({
     required String face,
     required String uname,
@@ -144,7 +144,7 @@ class AuthService {
     );
   }
 
-  /// 退出登录：清除記憶體、加密記錄與所有舊版鍵。
+  /// 退出登入：清除記憶體、加密記錄與所有舊版鍵。
   static Future<void> logout() async {
     _session = const _Session.empty();
     await _storage.delete(key: _secureKey);

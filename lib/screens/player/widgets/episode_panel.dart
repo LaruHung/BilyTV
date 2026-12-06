@@ -91,7 +91,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
               child: const Row(
                 children: [
                   Text(
-                    '选集',
+                    '選集',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,

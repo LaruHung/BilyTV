@@ -1,12 +1,12 @@
 class ImageUrlUtils {
-  /// 获取优化后的图片 URL
+  /// 獲取最佳化後的圖片 URL
   ///
-  /// [url] 原始图片 URL
-  /// [width] 目标宽度
-  /// [height] 目标高度 (可选)
+  /// [url] 原始圖片 URL
+  /// [width] 目標寬度
+  /// [height] 目標高度 (可選)
   ///
-  /// Bilibili 图片处理参数格式: @{width}w_{height}h_1c.webp
-  /// 1c 表示启用裁剪
+  /// Bilibili 圖片處理引數格式: @{width}w_{height}h_1c.webp
+  /// 1c 表示啟用裁剪
   static String getResizedUrl(
     String url, {
     int? width,
@@ -20,9 +20,9 @@ class ImageUrlUtils {
     } else if (url.startsWith('http://')) {
       url = 'https://${url.substring(7)}';
     }
-    if (url.contains('@')) return url; // 已经包含处理参数，不再处理
+    if (url.contains('@')) return url; // 已經包含處理引數，不再處理
 
-    // 只需要 webp 格式 (B站支持)
+    // 只需要 webp 格式 (B站支援)
     String suffix = '';
 
     if (width != null && height != null) {
@@ -30,7 +30,7 @@ class ImageUrlUtils {
     } else if (width != null) {
       suffix = '@${width}w.webp';
     } else {
-      // 如果没有指定尺寸，默认转为 webp 以减小体积
+      // 如果沒有指定尺寸，預設轉為 webp 以減小體積
       suffix = '@.webp';
     }
 
