@@ -48,11 +48,12 @@ class AuthApi {
     try {
       final params = SignUtils.signForTvLogin({'local_id': '0'});
 
+      // 簽名參數（含 auth_code）放在 POST 本文，不放 URL 查詢字串
       final uri = Uri.parse(
         '${BaseApi.passportBase}/x/passport-tv-login/qrcode/auth_code',
-      ).replace(queryParameters: params);
+      );
 
-      final response = await http.post(uri);
+      final response = await http.post(uri, body: params);
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
@@ -78,11 +79,12 @@ class AuthApi {
         'local_id': '0',
       });
 
+      // 簽名參數（含 auth_code）放在 POST 本文，不放 URL 查詢字串
       final uri = Uri.parse(
         '${BaseApi.passportBase}/x/passport-tv-login/qrcode/poll',
-      ).replace(queryParameters: params);
+      );
 
-      final response = await http.post(uri);
+      final response = await http.post(uri, body: params);
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);

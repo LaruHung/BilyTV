@@ -1,97 +1,135 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 登录认证服务
+import 'app_log.dart';
+
+/// 登入認證服務（本機版）
+///
+/// * 登入狀態以「單一記錄」存放於 Android Keystore 保護的加密儲存
+///   (flutter_secure_storage)，不再明文放在 SharedPreferences。
+/// * 新登入整筆取代舊記錄，不沿用前一帳號的 Cookie。
+/// * 登出清除記憶體、加密記錄與所有舊版明文鍵（含 is_vip）。
+/// * refresh_token 目前無使用者，不持久化。
 class AuthService {
-  static const String _keyAccessToken = 'access_token';
-  static const String _keyRefreshToken = 'refresh_token';
-  static const String _keySessdata = 'sessdata';
-  static const String _keyBiliJct = 'bili_jct';
-  static const String _keyMid = 'mid';
-  static const String _keyFace = 'face'; // 用户头像
-  static const String _keyUname = 'uname'; // 用户昵称
-  static const String _keyIsVip = 'is_vip'; // 是否是大会员
+  static const String _secureKey = 'bili_session_v2';
 
-  static SharedPreferences? _prefs;
+  // 舊版（明文 SharedPreferences）鍵名：只用於遷移與清除
+  static const List<String> _legacyKeys = [
+    'access_token',
+    'refresh_token',
+    'sessdata',
+    'bili_jct',
+    'mid',
+    'face',
+    'uname',
+    'is_vip',
+  ];
 
-  // 内存缓存
-  static String? _accessToken;
-  // ignore: unused_field
-  static String? _refreshToken;
-  static String? _sessdata;
-  static String? _biliJct;
-  static int? _mid;
-  static String? _face;
-  static String? _uname;
-  static bool _isVip = false;
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
 
-  /// 初始化
-  static Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
-    _accessToken = _prefs?.getString(_keyAccessToken);
-    _refreshToken = _prefs?.getString(_keyRefreshToken);
-    _sessdata = _prefs?.getString(_keySessdata);
-    _biliJct = _prefs?.getString(_keyBiliJct);
-    _mid = _prefs?.getInt(_keyMid);
-    _face = _prefs?.getString(_keyFace);
-    _uname = _prefs?.getString(_keyUname);
-    _isVip = _prefs?.getBool(_keyIsVip) ?? false;
+  static bool _initialized = false;
+  static Future<void>? _initFuture;
+
+  static _Session _session = const _Session.empty();
+
+  /// 初始化（可重複呼叫）
+  static Future<void> init() {
+    if (_initialized) return Future.value();
+    return _initFuture ??= _init();
+  }
+
+  static Future<void> _init() async {
+    try {
+      final raw = await _storage.read(key: _secureKey);
+      if (raw != null && raw.isNotEmpty) {
+        _session = _Session.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      } else {
+        await _migrateLegacy();
+      }
+    } catch (e) {
+      // 加密記錄損毀或 Keystore 金鑰失效（例如還原到另一台裝置）：清除並要求重登
+      AppLog.w('Auth: secure session unreadable, cleared', e);
+      _session = const _Session.empty();
+      try {
+        await _storage.delete(key: _secureKey);
+      } catch (_) {}
+    }
+    _initialized = true;
+  }
+
+  /// 從舊版明文偏好遷移：先寫入加密記錄成功，再刪除舊鍵。
+  static Future<void> _migrateLegacy() async {
+    final prefs = await SharedPreferences.getInstance();
+    final sess = prefs.getString('sessdata');
+    if (sess != null && sess.isNotEmpty) {
+      final legacy = _Session(
+        sessdata: sess,
+        biliJct: prefs.getString('bili_jct'),
+        accessToken: prefs.getString('access_token'),
+        mid: prefs.getInt('mid'),
+        face: prefs.getString('face'),
+        uname: prefs.getString('uname'),
+        isVip: prefs.getBool('is_vip') ?? false,
+      );
+      await _storage.write(key: _secureKey, value: jsonEncode(legacy.toJson()));
+      _session = legacy;
+      AppLog.i('Auth: migrated legacy session to secure storage');
+    }
+    for (final k in _legacyKeys) {
+      await prefs.remove(k);
+    }
+  }
+
+  static Future<void> _persist(_Session next) async {
+    await _storage.write(key: _secureKey, value: jsonEncode(next.toJson()));
+    _session = next;
   }
 
   /// 是否已登录
-  static bool get isLoggedIn => _sessdata != null && _sessdata!.isNotEmpty;
+  static bool get isLoggedIn =>
+      _session.sessdata != null && _session.sessdata!.isNotEmpty;
 
-  /// 获取 SESSDATA
-  static String? get sessdata => _sessdata;
+  static String? get sessdata => _session.sessdata;
+  static String? get biliJct => _session.biliJct;
+  static int? get mid => _session.mid;
+  static String? get accessToken => _session.accessToken;
+  static String? get face => _session.face;
+  static String? get uname => _session.uname;
+  static bool get isVip => _session.isVip;
 
-  /// 获取 CSRF token
-  static String? get biliJct => _biliJct;
-
-  /// 获取用户 mid
-  static int? get mid => _mid;
-
-  /// 获取 access_token
-  static String? get accessToken => _accessToken;
-
-  /// 获取用户头像
-  static String? get face => _face;
-
-  /// 获取用户昵称
-  static String? get uname => _uname;
-
-  /// 是否是大会员
-  static bool get isVip => _isVip;
-
-  /// 保存 TV 登录凭证
+  /// 保存 TV 登录凭证：只由這次登入回應建構，整筆取代舊記錄。
   static Future<void> saveLoginCredentials({
     required String accessToken,
-    required String refreshToken,
+    required String refreshToken, // 不持久化（目前無使用者）
     required int mid,
     Map<String, dynamic>? cookieInfo,
   }) async {
-    _accessToken = accessToken;
-    _refreshToken = refreshToken;
-    _mid = mid;
-
-    await _prefs?.setString(_keyAccessToken, accessToken);
-    await _prefs?.setString(_keyRefreshToken, refreshToken);
-    await _prefs?.setInt(_keyMid, mid);
-
-    // 从 cookie_info 中提取 SESSDATA 和 bili_jct
-    if (cookieInfo != null) {
-      final cookies = cookieInfo['cookies'] as List? ?? [];
-      for (var cookie in cookies) {
-        final name = cookie['name'] as String? ?? '';
-        final value = cookie['value'] as String? ?? '';
-
-        if (name == 'SESSDATA') {
-          _sessdata = value;
-          await _prefs?.setString(_keySessdata, value);
-        } else if (name == 'bili_jct') {
-          _biliJct = value;
-          await _prefs?.setString(_keyBiliJct, value);
-        }
+    String? sess;
+    String? jct;
+    final cookies = cookieInfo?['cookies'] as List? ?? const [];
+    for (final cookie in cookies) {
+      if (cookie is! Map) continue;
+      final name = cookie['name'] as String? ?? '';
+      final value = cookie['value'] as String? ?? '';
+      if (name == 'SESSDATA') {
+        sess = value;
+      } else if (name == 'bili_jct') {
+        jct = value;
       }
     }
+    if (sess == null || sess.isEmpty) {
+      throw const FormatException('登入回應缺少會話資料');
+    }
+    await _persist(
+      _Session(
+        sessdata: sess,
+        biliJct: jct,
+        accessToken: accessToken.isEmpty ? null : accessToken,
+        mid: mid,
+      ),
+    );
   }
 
   /// 保存用户信息 (从 nav 接口获取)
@@ -100,33 +138,79 @@ class AuthService {
     required String uname,
     bool? isVip,
   }) async {
-    _face = face;
-    _uname = uname;
-    await _prefs?.setString(_keyFace, face);
-    await _prefs?.setString(_keyUname, uname);
+    if (!isLoggedIn) return;
+    await _persist(
+      _session.copyWith(face: face, uname: uname, isVip: isVip ?? _session.isVip),
+    );
+  }
 
-    if (isVip != null) {
-      _isVip = isVip;
-      await _prefs?.setBool(_keyIsVip, isVip);
+  /// 退出登录：清除記憶體、加密記錄與所有舊版鍵。
+  static Future<void> logout() async {
+    _session = const _Session.empty();
+    await _storage.delete(key: _secureKey);
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in _legacyKeys) {
+      await prefs.remove(k);
     }
   }
+}
 
-  /// 退出登录
-  static Future<void> logout() async {
-    _accessToken = null;
-    _refreshToken = null;
-    _sessdata = null;
-    _biliJct = null;
-    _mid = null;
-    _face = null;
-    _uname = null;
+class _Session {
+  final String? sessdata;
+  final String? biliJct;
+  final String? accessToken;
+  final int? mid;
+  final String? face;
+  final String? uname;
+  final bool isVip;
 
-    await _prefs?.remove(_keyAccessToken);
-    await _prefs?.remove(_keyRefreshToken);
-    await _prefs?.remove(_keySessdata);
-    await _prefs?.remove(_keyBiliJct);
-    await _prefs?.remove(_keyMid);
-    await _prefs?.remove(_keyFace);
-    await _prefs?.remove(_keyUname);
-  }
+  const _Session({
+    this.sessdata,
+    this.biliJct,
+    this.accessToken,
+    this.mid,
+    this.face,
+    this.uname,
+    this.isVip = false,
+  });
+
+  const _Session.empty()
+      : sessdata = null,
+        biliJct = null,
+        accessToken = null,
+        mid = null,
+        face = null,
+        uname = null,
+        isVip = false;
+
+  _Session copyWith({String? face, String? uname, bool? isVip}) => _Session(
+        sessdata: sessdata,
+        biliJct: biliJct,
+        accessToken: accessToken,
+        mid: mid,
+        face: face ?? this.face,
+        uname: uname ?? this.uname,
+        isVip: isVip ?? this.isVip,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'v': 2,
+        'sessdata': sessdata,
+        'bili_jct': biliJct,
+        'access_token': accessToken,
+        'mid': mid,
+        'face': face,
+        'uname': uname,
+        'is_vip': isVip,
+      };
+
+  factory _Session.fromJson(Map<String, dynamic> j) => _Session(
+        sessdata: j['sessdata'] as String?,
+        biliJct: j['bili_jct'] as String?,
+        accessToken: j['access_token'] as String?,
+        mid: (j['mid'] as num?)?.toInt(),
+        face: j['face'] as String?,
+        uname: j['uname'] as String?,
+        isVip: j['is_vip'] as bool? ?? false,
+      );
 }

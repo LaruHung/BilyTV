@@ -1,5 +1,5 @@
 name: bili_tv_app
-description: "BiliTV - 哔哩哔哩电视版客户端"
+description: "BiliTV - 嗶哩嗶哩電視版客戶端（本機修改版）"
 publish_to: 'none'
 version: 1.2.2+2
 
@@ -42,11 +42,12 @@ dependencies:
   
   # Danmaku (bullet comments)
   canvas_danmaku: ^0.3.1
-  xml: ^6.3.0
   
-  # App Update
-  package_info_plus: ^8.3.1
-  permission_handler: ^11.4.0
+  # Version display (about page)
+  package_info_plus: ^10.2.2
+
+  # Login session in Android Keystore-backed encrypted storage
+  flutter_secure_storage: ^11.2.0
 
   # Performance
   keframe: ^2.0.6
@@ -68,17 +69,16 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "assets/icons/ic_launcher.png"
+  image_path: "assets/branding/ic_launcher_1024.png"
   min_sdk_android: 21 # android min sdk min:16, default 21
-  adaptive_icon_background: "#FFFFFF" # Set a background color for adaptive icons if needed, or point to an image
-  adaptive_icon_foreground: "assets/icons/ic_launcher.png"
+  adaptive_icon_background: "#121212"
+  adaptive_icon_foreground: "assets/branding/ic_launcher_foreground_1024.png"
 
 flutter:
   uses-material-design: true
   
   assets:
-    - assets/icons/startup.mp4
-    - assets/icons/startup_frame.jpg
+    - assets/branding/startup_frame.jpg
     - assets/icons/home.svg
     - assets/icons/history.svg
     - assets/icons/search.svg

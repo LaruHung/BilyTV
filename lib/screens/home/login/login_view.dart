@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:bili_tv_app/services/app_log.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -68,13 +69,19 @@ class _LoginViewState extends State<LoginView> {
       switch (status) {
         case 'success':
           timer.cancel();
-          // 保存登录凭证
-          await AuthService.saveLoginCredentials(
-            accessToken: result['access_token'] ?? '',
-            refreshToken: result['refresh_token'] ?? '',
-            mid: result['mid'] ?? 0,
-            cookieInfo: result['cookie_info'],
-          );
+          // 保存登录凭证（整筆驗證；失敗時不視為登入成功）
+          try {
+            await AuthService.saveLoginCredentials(
+              accessToken: result['access_token'] ?? '',
+              refreshToken: result['refresh_token'] ?? '',
+              mid: result['mid'] ?? 0,
+              cookieInfo: result['cookie_info'],
+            );
+          } catch (e) {
+            AppLog.e('Login: saving credentials failed', e);
+            if (mounted) setState(() => _status = 'expired');
+            return;
+          }
           // 获取用户信息
           await BilibiliApi.fetchAndSaveUserInfo();
           if (!mounted) return;
