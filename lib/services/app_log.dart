@@ -138,7 +138,8 @@ class AppLog {
         var text = line;
         // cap a single line on a character boundary, keeping the newline
         while (utf8.encode(text).length > _maxFileBytes - 1) {
-          text = text.substring(0, (text.length * 0.9).floor());
+          final runes = text.runes.toList();
+          text = String.fromCharCodes(runes.take((runes.length * 0.9).floor()));
         }
         final chunk = utf8.encode('$text\n');
         final current = await file.exists() ? await file.length() : 0;

@@ -34,14 +34,23 @@ class MpdGenerator {
     final end = rest.indexOf(RegExp(r'[/?#]'));
     final authority = end < 0 ? rest : rest.substring(0, end);
     final tail = end < 0 ? '' : rest.substring(end);
-    if (authority.contains('@') || authority.startsWith('[')) return null;
-    final colon = authority.lastIndexOf(':');
+    if (authority.contains('@')) return null;
     var host = authority;
-    if (colon >= 0) {
-      final port = authority.substring(colon + 1);
-      if (port != '80' && port.isNotEmpty) return null; // plain-HTTP-only node
-      host = authority.substring(0, colon);
+    String? port;
+    if (authority.startsWith('[')) {
+      final close = authority.indexOf(']');
+      if (close < 0) return null;
+      host = authority.substring(0, close + 1);
+      final after = authority.substring(close + 1);
+      if (after.startsWith(':')) port = after.substring(1);
+    } else {
+      final colon = authority.lastIndexOf(':');
+      if (colon >= 0) {
+        host = authority.substring(0, colon);
+        port = authority.substring(colon + 1);
+      }
     }
+    if (port != null && port.isNotEmpty && port != '80') return null;
     if (host.isEmpty) return null;
     return 'https://$host$tail';
   }
