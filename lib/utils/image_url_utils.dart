@@ -14,6 +14,12 @@ class ImageUrlUtils {
     int quality = 90,
   }) {
     if (url.isEmpty) return url;
+    // 本機版禁止外部明文：http 圖片一律升級為 https
+    if (url.startsWith('//')) {
+      url = 'https:$url';
+    } else if (url.startsWith('http://')) {
+      url = 'https://${url.substring(7)}';
+    }
     if (url.contains('@')) return url; // 已经包含处理参数，不再处理
 
     // 只需要 webp 格式 (B站支持)

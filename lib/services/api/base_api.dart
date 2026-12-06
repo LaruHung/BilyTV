@@ -113,6 +113,8 @@ class BaseApi {
   /// 修复图片 URL
   static String fixPicUrl(String url) {
     if (url.startsWith('//')) return 'https:$url';
+    // 本機版禁止外部明文：http 圖片一律升級為 https
+    if (url.startsWith('http://')) return 'https://${url.substring(7)}';
     return url;
   }
 
