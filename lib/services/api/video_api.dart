@@ -80,7 +80,8 @@ class VideoApi {
     int page = 1,
   }) async {
     try {
-      final uri = Uri.parse('${BaseApi.apiBase}/x/web-interface/dynamic/region')
+      // dynamic/region 已停用（-404）；改用 newlist（同樣回傳 data.archives）
+      final uri = Uri.parse('${BaseApi.apiBase}/x/web-interface/newlist')
           .replace(
             queryParameters: {
               'rid': tid.toString(),
@@ -90,16 +91,25 @@ class VideoApi {
           );
 
       final response = await http.get(uri, headers: BaseApi.getHeaders());
-
-      if (response.statusCode == 200) {
-        final json = jsonDecode(response.body);
-        if (json['code'] == 0 && json['data'] != null) {
-          final archives = json['data']['archives'] as List? ?? [];
-          return archives.map((item) => Video.fromRecommend(item)).toList();
+      final json = BaseApi.okJson('getRegionVideos', response);
+      if (json != null && json['data'] is Map) {
+        final archives = json['data']['archives'] as List? ?? [];
+        final out = <Video>[];
+        for (final item in archives) {
+          try {
+            if (item is Map<String, dynamic>)
+              out.add(Video.fromRecommend(item));
+          } catch (_) {}
         }
+        if (archives.isNotEmpty && out.isEmpty) {
+          AppLog.w(
+            'API getRegionVideos: ${archives.length} items but 0 parsed',
+          );
+        }
+        return out;
       }
     } catch (e) {
-      // 忽略錯誤
+      AppLog.w('getRegionVideos error', e.runtimeType);
     }
     return [];
   }

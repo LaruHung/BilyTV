@@ -157,30 +157,71 @@ class LiveApi {
   }
 
   /// 獲取我的關注正在直播
+  /// 依序嘗試三個來源，第一個「成功且有資料」者為準；回傳統一欄位：
+  /// roomid, title, cover, uname, face, online
   static Future<List<dynamic>> getFollowedLive({
     int page = 1,
     int pageSize = 20,
   }) async {
-    try {
-      final url =
-          'https://api.live.bilibili.com/relation/v1/feed/feed_list?page=$page&pagesize=$pageSize';
-      final response = await http.get(
-        Uri.parse(url),
-        headers: BaseApi.getHeaders(withCookie: true),
-      );
-      if (BaseApi.okJson('getFollowedLive', response) == null) {
-        // 失敗已記錄（只記 HTTP 狀態與錯誤碼）
-      }
-      if (response.statusCode == 200) {
-        final json = jsonDecode(response.body);
-        if (json['code'] == 0 && json['data'] != null) {
-          final list = json['data']['list'] as List? ?? [];
-          // feed_list returns "your following who are live", so no need to filter by status
-          return list;
+    Map<String, dynamic> norm(Map r) => {
+      'roomid': BaseApi.toInt(r['roomid'] ?? r['room_id']),
+      'title': (r['title'] ?? '').toString(),
+      'cover': BaseApi.fixPicUrl(
+        (r['room_cover'] ??
+                r['cover_from_user'] ??
+                r['cover'] ??
+                r['keyframe'] ??
+                r['pic'] ??
+                '')
+            .toString(),
+      ),
+      'uname': (r['uname'] ?? r['username'] ?? '').toString(),
+      'face': BaseApi.fixPicUrl((r['face'] ?? '').toString()),
+      'online': BaseApi.toInt(r['online'] ?? r['text_small']),
+    };
+
+    final sources = <String, String>{
+      'feed_list':
+          'https://api.live.bilibili.com/relation/v1/feed/feed_list?page=$page&pagesize=$pageSize',
+      'xfetter':
+          'https://api.live.bilibili.com/xlive/web-ucenter/v1/xfetter/GetWebList?page=$page&page_size=$pageSize',
+      'following':
+          'https://api.live.bilibili.com/xlive/web-ucenter/user/following?page=$page&page_size=$pageSize&ignoreRecord=1&hit_ab=true',
+    };
+    for (final e in sources.entries) {
+      try {
+        final response = await http.get(
+          Uri.parse(e.value),
+          headers: {
+            ...BaseApi.getHeaders(withCookie: true),
+            'Referer': 'https://live.bilibili.com/',
+            'Origin': 'https://live.bilibili.com',
+          },
+        );
+        final json = BaseApi.okJson('getFollowedLive/${e.key}', response);
+        if (json == null) continue;
+        final data = json['data'];
+        List raw = const [];
+        if (data is Map) {
+          raw = (data['list'] ?? data['rooms'] ?? const []) as List;
         }
+        final rooms = <Map<String, dynamic>>[];
+        for (final r in raw) {
+          if (r is! Map) continue;
+          // following 來源包含未開播者，只留開播中
+          if (e.key == 'following' && BaseApi.toInt(r['live_status']) != 1) {
+            continue;
+          }
+          final n = norm(r);
+          if ((n['roomid'] as int) > 0) rooms.add(n);
+        }
+        AppLog.w(
+          'API getFollowedLive/${e.key}: raw=${raw.length} live=${rooms.length}',
+        );
+        if (rooms.isNotEmpty) return rooms;
+      } catch (err) {
+        AppLog.w('getFollowedLive/${e.key} error', err.runtimeType);
       }
-    } catch (e) {
-      // ignore
     }
     return [];
   }
