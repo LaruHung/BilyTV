@@ -28,11 +28,22 @@ class MpdGenerator {
     final u = Uri.tryParse(s);
     if (u == null || u.host.isEmpty) return null;
     if (u.scheme == 'https') return s;
-    if (u.scheme == 'http' && (!u.hasPort || u.port == 80)) {
-      final rest = s.substring('http://'.length);
-      return 'https://${u.hasPort ? rest.replaceFirst(':80', '') : rest}';
+    if (u.scheme != 'http') return null;
+    // Work on the raw authority so signed path/query stay byte-identical.
+    final rest = s.substring('http://'.length);
+    final end = rest.indexOf(RegExp(r'[/?#]'));
+    final authority = end < 0 ? rest : rest.substring(0, end);
+    final tail = end < 0 ? '' : rest.substring(end);
+    if (authority.contains('@') || authority.startsWith('[')) return null;
+    final colon = authority.lastIndexOf(':');
+    var host = authority;
+    if (colon >= 0) {
+      final port = authority.substring(colon + 1);
+      if (port != '80' && port.isNotEmpty) return null; // plain-HTTP-only node
+      host = authority.substring(0, colon);
     }
-    return null;
+    if (host.isEmpty) return null;
+    return 'https://$host$tail';
   }
 
   static bool _isHttps(Object? url) =>

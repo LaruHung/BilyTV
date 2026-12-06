@@ -527,9 +527,10 @@ mixin PlayerActionMixin on PlayerStateMixin {
       plugin.onVideoEnd();
     }
 
+    final releasedMpdUrl = publishedMpdUrl; // 快照：只釋放本流程發布的 MPD
     await videoController?.dispose();
     videoController = null;
-    LocalServer.instance.release(publishedMpdUrl);
+    LocalServer.instance.release(releasedMpdUrl);
   }
 
   /// 獲取線上觀看人數
@@ -1134,10 +1135,11 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
     // 清理舊播放器
     cancelPlayerListeners();
+    final releasedMpdUrl = publishedMpdUrl; // 快照：只釋放本流程發布的 MPD
     await videoController?.dispose();
     videoController = null;
     videoController = null;
-    LocalServer.instance.release(publishedMpdUrl);
+    LocalServer.instance.release(releasedMpdUrl);
 
     try {
       final playInfo = await BilibiliApi.getVideoPlayUrl(
@@ -1263,8 +1265,9 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
       // 清理舊播放器
       cancelPlayerListeners();
+      final releasedMpdUrl = publishedMpdUrl; // 快照：只釋放本流程發布的 MPD
       await videoController?.dispose();
-      LocalServer.instance.release(publishedMpdUrl);
+      LocalServer.instance.release(releasedMpdUrl);
 
       currentQuality = playInfo['currentQuality'] ?? qn;
       currentAudioUrl = playInfo['audioUrl'];

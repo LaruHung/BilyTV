@@ -55,13 +55,72 @@ class AuthService {
     return done.future;
   }
 
-  /// 初始化（可重複呼叫）
+  /// 未完成登出的持久標記：設定後啟動時不載入／不遷移舊憑證，先補完清除。
+  static const String _logoutPendingKey = 'auth_logout_pending';
+
+  /// 初始化（可重複呼叫；失敗後可重試）
   static Future<void> init() {
     if (_initialized) return Future.value();
-    return _initFuture ??= _serial(_init);
+    return _initFuture ??= _serial(() async {
+      try {
+        await _init();
+      } catch (e) {
+        AppLog.w('Auth: init failed; will retry', e.runtimeType);
+        _session = const _Session.empty();
+        _initFuture = null;
+      }
+    });
+  }
+
+  static Future<bool> _isLogoutPending() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_logoutPendingKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _setLogoutPending(bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (value) {
+        await prefs.setBool(_logoutPendingKey, true);
+      } else {
+        await prefs.remove(_logoutPendingKey);
+      }
+    } catch (_) {}
+  }
+
+  /// 清除加密記錄與舊鍵；全部成功才解除未完成登出標記。
+  static Future<bool> _wipeStores() async {
+    var ok = true;
+    try {
+      await _storage.delete(key: _secureKey);
+    } catch (e) {
+      ok = false;
+      // 刪不掉時至少以「已登出」墓碑覆蓋，避免下次啟動還原
+      try {
+        await _storage.write(
+          key: _secureKey,
+          value: '{"v":2,"logged_out":true}',
+        );
+      } catch (_) {}
+      AppLog.e('Auth: secure delete failed', e.runtimeType);
+    }
+    if (!await _cleanupLegacy()) ok = false;
+    if (ok) await _setLogoutPending(false);
+    return ok;
   }
 
   static Future<void> _init() async {
+    if (await _isLogoutPending()) {
+      // 上次登出未完成：不載入、不遷移，先補完清除
+      _session = const _Session.empty();
+      await _wipeStores();
+      _initialized = true;
+      return;
+    }
     String? raw;
     try {
       raw = await _storage.read(key: _secureKey);
@@ -99,19 +158,32 @@ class AuthService {
     } catch (_) {
       return;
     }
-    final sess = prefs.getString('sessdata');
+    String? sess;
+    try {
+      sess = prefs.getString('sessdata');
+    } catch (_) {
+      sess = null;
+    }
     if (sess == null || sess.isEmpty) {
       await _cleanupLegacy();
       return;
     }
+    T? safe<T>(T? Function() read) {
+      try {
+        return read();
+      } catch (_) {
+        return null; // 舊資料型別不符：略過該欄位
+      }
+    }
+
     final legacy = _Session(
       sessdata: sess,
-      biliJct: prefs.getString('bili_jct'),
-      accessToken: prefs.getString('access_token'),
-      mid: prefs.getInt('mid'),
-      face: prefs.getString('face'),
-      uname: prefs.getString('uname'),
-      isVip: prefs.getBool('is_vip') ?? false,
+      biliJct: safe(() => prefs.getString('bili_jct')),
+      accessToken: safe(() => prefs.getString('access_token')),
+      mid: safe(() => prefs.getInt('mid')),
+      face: safe(() => prefs.getString('face')),
+      uname: safe(() => prefs.getString('uname')),
+      isVip: safe(() => prefs.getBool('is_vip')) ?? false,
     );
     try {
       await _storage.write(key: _secureKey, value: jsonEncode(legacy.toJson()));
@@ -189,6 +261,8 @@ class AuthService {
     );
     return _serial(() async {
       await _storage.write(key: _secureKey, value: jsonEncode(next.toJson()));
+      await _cleanupLegacy(); // 新登入不保留任何舊明文鍵
+      await _setLogoutPending(false);
       _generation++;
       _session = next;
     });
@@ -219,15 +293,8 @@ class AuthService {
     return _serial(() async {
       _generation++;
       _session = const _Session.empty();
-      var ok = true;
-      try {
-        await _storage.delete(key: _secureKey);
-      } catch (e) {
-        ok = false;
-        AppLog.e('Auth: secure delete failed on logout', e.runtimeType);
-      }
-      if (!await _cleanupLegacy()) ok = false;
-      return ok;
+      await _setLogoutPending(true);
+      return _wipeStores();
     });
   }
 }

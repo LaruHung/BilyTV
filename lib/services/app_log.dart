@@ -76,7 +76,7 @@ class AppLog {
     // JSON style secrets: "access_token":"..."
     MapEntry(
       RegExp(
-        r'"(SESSDATA|bili_jct|access_key|access_token|refresh_token|auth_code|csrf|sign)"\s*:\s*"[^"]*"',
+        r'"(SESSDATA|bili_jct|access_key|access_token|refresh_token|auth_code|csrf|sign)"\s*:\s*"(?:[^"\\]|\\.)*"',
         caseSensitive: false,
       ),
       r'"$1":"<redacted>"',
@@ -135,10 +135,12 @@ class AppLog {
       final lines = List<String>.from(_pending);
       _pending.clear();
       for (final line in lines) {
-        final bytes = utf8.encode('$line\n');
-        final chunk = bytes.length > _maxFileBytes
-            ? bytes.sublist(0, _maxFileBytes) // a single line is capped too
-            : bytes;
+        var text = line;
+        // cap a single line on a character boundary, keeping the newline
+        while (utf8.encode(text).length > _maxFileBytes - 1) {
+          text = text.substring(0, (text.length * 0.9).floor());
+        }
+        final chunk = utf8.encode('$text\n');
         final current = await file.exists() ? await file.length() : 0;
         if (current + chunk.length > _maxFileBytes) {
           if (await _oldFile!.exists()) await _oldFile!.delete();
