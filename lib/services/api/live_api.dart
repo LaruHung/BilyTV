@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../auth_service.dart';
 import 'base_api.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 /// Bilibili 直播 API
 class LiveApi {
@@ -68,16 +68,16 @@ class LiveApi {
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
         if (json['code'] == 0) {
-          debugPrint('LiveApi: XLIVE Danmaku Conf Success');
+          AppLog.d('LiveApi: XLIVE Danmaku Conf Success');
           return json['data'];
         } else {
-          debugPrint(
+          AppLog.w(
             'LiveApi: XLIVE API Error: ${json['message']} (${json['code']}) - Trying Fallback...',
           );
         }
       }
     } catch (e) {
-      debugPrint('LiveApi: XLIVE Exception: $e');
+      AppLog.w('LiveApi: XLIVE Exception: $e');
     }
 
     // 2. Try Legacy API (V1) - Fallback for -352 or other errors
@@ -91,7 +91,7 @@ class LiveApi {
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
         if (json['code'] == 0) {
-          debugPrint('LiveApi: Legacy Danmaku Conf Success');
+          AppLog.d('LiveApi: Legacy Danmaku Conf Success');
           final data = json['data'];
           // Normalize field names
           if (data['host_server_list'] != null) {
@@ -99,13 +99,13 @@ class LiveApi {
           }
           return data;
         } else {
-          debugPrint(
+          AppLog.w(
             'LiveApi: Legacy API Error: ${json['message']} (${json['code']})',
           );
         }
       }
     } catch (e) {
-      debugPrint('LiveApi: Legacy Exception: $e');
+      AppLog.w('LiveApi: Legacy Exception: $e');
     }
 
     return null;
@@ -172,9 +172,6 @@ class LiveApi {
         final json = jsonDecode(response.body);
         if (json['code'] == 0 && json['data'] != null) {
           final list = json['data']['list'] as List? ?? [];
-          if (list.isNotEmpty) {
-            debugPrint('LiveApi: Feed Item Raw: ${list.first}');
-          }
           // feed_list returns "your following who are live", so no need to filter by status
           return list;
         }
@@ -225,7 +222,7 @@ class LiveApi {
         }
       }
     } catch (e) {
-      debugPrint('LiveApi: Get Relation Error: $e');
+      AppLog.w('LiveApi: Get Relation Error: $e');
     }
     return null;
   }
@@ -254,11 +251,11 @@ class LiveApi {
         if (json['code'] == 0) {
           return true;
         } else {
-          debugPrint('LiveApi: Modify Relation Failed: ${json['message']}');
+          AppLog.w('LiveApi: Modify Relation Failed: ${json['message']}');
         }
       }
     } catch (e) {
-      debugPrint('LiveApi: Modify Relation Error: $e');
+      AppLog.w('LiveApi: Modify Relation Error: $e');
     }
     return false;
   }

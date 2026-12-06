@@ -19,6 +19,7 @@ import 'player_state_mixin.dart';
 import '../../../core/plugin/plugin_manager.dart';
 import '../../../core/plugin/plugin_types.dart';
 import '../../../services/playback_progress_cache.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 /// 播放器逻辑 Mixin
 mixin PlayerActionMixin on PlayerStateMixin {
@@ -75,13 +76,13 @@ mixin PlayerActionMixin on PlayerStateMixin {
             if (videoInfo['history'] != null &&
                 videoInfo['history']['cid'] != null) {
               cid = videoInfo['history']['cid'];
-              debugPrint('🎬 [Init] Using API history cid: $cid');
+              AppLog.d('🎬 [Init] Using API history cid: $cid');
             }
 
             // 🔥 如果 API 没有返回历史记录，检查本地缓存
             if (cid == null && cachedRecord != null) {
               cid = cachedRecord.cid;
-              debugPrint('🎬 [Init] Using LOCAL CACHE cid: $cid');
+              AppLog.d('🎬 [Init] Using LOCAL CACHE cid: $cid');
             }
 
             cid ??= videoInfo['cid'];
@@ -199,7 +200,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
               // 如果最高画质 > 当前画质 (且当前画质只是默认的80，或者我们想强制升级)
               // 注意: 有时候 maxQn 可能高达 127/126，而 currentQn 只有 80
               if (maxQn > currentQn) {
-                debugPrint(
+                AppLog.d(
                   '🎬 [SmartQuality] VIP detected. Upgrading from $currentQn to $maxQn',
                 );
 
@@ -274,11 +275,11 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
             if (attempt < maxRetries) {
               // 还有重试机会，等待后重试
-              debugPrint('视频初始化失败 (尝试 $attempt/$maxRetries): $e');
+              AppLog.w('视频初始化失败 (尝试 $attempt/$maxRetries): $e');
               await Future.delayed(retryDelay);
             } else {
               // 重试次数用尽，尝试下一个编码器
-              debugPrint('Codec execution failed: $e');
+              AppLog.w('Codec execution failed: $e');
               lastError = '播放器初始化失败: $e';
               continue codecLoop;
             }
@@ -306,7 +307,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
         int historyProgress = 0;
         if (videoInfo != null && videoInfo['history'] != null) {
           final historyData = videoInfo['history'];
-          debugPrint(
+          AppLog.d(
             '🎬 [Resume] API History: cid=${historyData['cid']}, progress=${historyData['progress']}',
           );
           historyProgress = historyData['progress'] as int? ?? 0;
@@ -314,20 +315,20 @@ mixin PlayerActionMixin on PlayerStateMixin {
           final historyCid = historyData['cid'] as int?;
           if (historyCid != null && historyCid != cid) {
             // 如果历史记录的 CID 和当前 CID 不一致（理论上不该发生，防止万一），不自动跳转进度以防错乱
-            debugPrint(
+            AppLog.d(
               '🎬 [Resume] CID mismatch: historyCid=$historyCid, cid=$cid - resetting progress',
             );
             historyProgress = 0;
           }
         } else {
-          debugPrint('🎬 [Resume] No API history available');
+          AppLog.d('🎬 [Resume] No API history available');
         }
 
         // 2. 🔥 优先使用本地缓存（比列表数据更新鲜）
         if (historyProgress == 0 &&
             cachedRecord != null &&
             cachedRecord.cid == cid) {
-          debugPrint(
+          AppLog.d(
             '🎬 [Resume] Using LOCAL CACHE: cid=${cachedRecord.cid}, progress=${cachedRecord.progress}',
           );
           historyProgress = cachedRecord.progress;
@@ -335,7 +336,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
         // 3. 最后兜底：使用列表传入的 progress（可能是旧数据）
         if (historyProgress == 0 && widget.video.progress > 0) {
-          debugPrint(
+          AppLog.d(
             '🎬 [Resume] Using list progress (fallback): ${widget.video.progress}',
           );
           historyProgress = widget.video.progress;
@@ -345,7 +346,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
           // 🔥 如果进度接近视频总时长（最后5秒内），说明视频已播完，从头开始
           final videoDuration = videoController!.value.duration.inSeconds;
           if (videoDuration > 0 && historyProgress >= videoDuration - 5) {
-            debugPrint(
+            AppLog.d(
               '🎬 [Resume] Video was completed (progress $historyProgress >= duration $videoDuration - 5), starting from beginning',
             );
             // 不 seek，直接从头开始播放
@@ -398,7 +399,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
         lastDanmakuIndex = 0;
       });
     } catch (e) {
-      debugPrint('Failed to load danmaku: $e');
+      AppLog.w('Failed to load danmaku: $e');
     }
   }
 
@@ -497,8 +498,8 @@ mixin PlayerActionMixin on PlayerStateMixin {
           cid!,
           currentPos,
         );
-        debugPrint(
-          '🎬 [Cache] Saved progress: bvid=${widget.video.bvid}, cid=$cid, pos=$currentPos',
+        AppLog.d(
+          '🎬 [Cache] Saved progress',
         );
       }
     }
@@ -950,7 +951,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
         _precacheNextSprite(0);
       }
     } catch (e) {
-      debugPrint('Failed to load videoshot: $e');
+      AppLog.w('Failed to load videoshot: $e');
     }
   }
 

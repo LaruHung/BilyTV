@@ -6,6 +6,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'base_api.dart';
 import '../../models/videoshot.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 /// 视频快照 API
 class VideoshotApi {
@@ -50,7 +51,7 @@ class VideoshotApi {
         }
       }
     } catch (e) {
-      debugPrint('Failed to get videoshot: $e');
+      AppLog.w('Failed to get videoshot: $e');
     }
     return null;
   }
@@ -69,10 +70,10 @@ class VideoshotApi {
         final bytes = response.bodyBytes;
         final timestamps = VideoshotData.parsePvdata(Uint8List.fromList(bytes));
         data.setTimestamps(timestamps);
-        debugPrint('Loaded ${timestamps.length} frame timestamps from pvdata');
+        AppLog.d('Loaded ${timestamps.length} frame timestamps from pvdata');
       }
     } catch (e) {
-      debugPrint('Failed to load pvdata: $e');
+      AppLog.w('Failed to load pvdata: $e');
       // 加载失败时继续使用均匀分布估算
     }
   }
@@ -96,9 +97,9 @@ class VideoshotApi {
         // 使用自定义缓存管理器预下载
         cacheManager.downloadFile(url);
       }
-      debugPrint('Started preloading ${data.images.length} videoshot images');
+      AppLog.d('Started preloading ${data.images.length} videoshot images');
     } catch (e) {
-      debugPrint('Failed to preload images: $e');
+      AppLog.w('Failed to preload images: $e');
     }
   }
 
@@ -118,9 +119,9 @@ class VideoshotApi {
         },
       );
       await precacheImage(provider, context);
-      debugPrint('Precached sprite to GPU: ${url.split('/').last}');
+      AppLog.d('Precached sprite to GPU: ${url.split('/').last}');
     } catch (e) {
-      debugPrint('Failed to precache sprite: $e');
+      AppLog.w('Failed to precache sprite: $e');
     }
   }
 
@@ -139,9 +140,9 @@ class VideoshotApi {
         },
       );
       provider.evict();
-      debugPrint('Evicted sprite from GPU: ${url.split('/').last}');
+      AppLog.d('Evicted sprite from GPU: ${url.split('/').last}');
     } catch (e) {
-      debugPrint('Failed to evict sprite: $e');
+      AppLog.w('Failed to evict sprite: $e');
     }
   }
 }

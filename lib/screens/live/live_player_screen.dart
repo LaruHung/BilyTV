@@ -12,6 +12,7 @@ import '../../services/settings_service.dart';
 import '../../widgets/time_display.dart';
 import '../../services/mpd_generator.dart';
 import 'widgets/live_settings_panel.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 class LivePlayerScreen extends StatefulWidget {
   final int roomId;
@@ -191,9 +192,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       if (playInfo == null) {
         throw Exception('获取直播地址失败');
       }
-      debugPrint('LivePlayer: PlayInfo Keys: ${playInfo.keys.toList()}');
+      AppLog.d('LivePlayer: PlayInfo Keys: ${playInfo.keys.toList()}');
       if (playInfo['quality_description'] != null) {
-        debugPrint(
+        AppLog.d(
           'LivePlayer: Quality Desc: ${playInfo['quality_description']}',
         );
       }
@@ -283,22 +284,22 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         final list = List<Map<String, dynamic>>.from(
           playInfo['quality_description'],
         );
-        debugPrint('LivePlayer: Raw Qualities: $list');
+        AppLog.d('LivePlayer: Raw Qualities: $list');
         // Filter out '默认' or invalid ones
         _qualities = list.where((q) {
           final desc = q['desc'] as String?;
           return desc != null && desc != '默认' && desc.isNotEmpty;
         }).toList();
-        debugPrint('LivePlayer: Parsed Qualities: $_qualities');
+        AppLog.d('LivePlayer: Parsed Qualities: $_qualities');
       }
       if (qn != null) {
         // Optimistically update quality based on request
         _currentQuality = qn;
-        debugPrint('LivePlayer: Requested Quality: $qn');
+        AppLog.d('LivePlayer: Requested Quality: $qn');
       } else if (playInfo['current_quality'] != null) {
         // Fallback to API reported quality
         _currentQuality = playInfo['current_quality'];
-        debugPrint('LivePlayer: API Reported Quality: $_currentQuality');
+        AppLog.d('LivePlayer: API Reported Quality: $_currentQuality');
       }
 
       final q = _qualities.firstWhere(
@@ -306,12 +307,12 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         orElse: () => {'desc': '未知($_currentQuality)'},
       );
       _currentQualityDesc = q['desc'] ?? '未知';
-      debugPrint(
+      AppLog.d(
         'LivePlayer: Matched Desc: $_currentQualityDesc (Target: $_currentQuality)',
       );
 
       _currentQualityDesc = q['desc'] ?? '未知';
-      debugPrint('LivePlayer: Matched Desc: $_currentQualityDesc');
+      AppLog.d('LivePlayer: Matched Desc: $_currentQualityDesc');
 
       // 3. Get Anchor Info & Relationship
       if (_anchorUid == 0 && roomInfo != null) {
@@ -378,14 +379,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
   }
 
   void _connectDanmaku() {
-    debugPrint('Connecting Danmaku to RoomID: $_realRoomId');
+    AppLog.d('Connecting Danmaku to RoomID: $_realRoomId');
     _socketService.connect(_realRoomId);
     _socketService.messageStream.listen(
       (msg) {
         if (!mounted) return;
 
         if (msg['type'] == 'danmaku') {
-          debugPrint('LivePlayer: Received Danmaku: ${msg['content']}');
           if (_danmakuController != null && _danmakuEnabled) {
             try {
               _danmakuController!.addDanmaku(
@@ -395,10 +395,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
                 ),
               );
             } catch (e) {
-              debugPrint('Error adding danmaku: $e');
+              AppLog.w('Error adding danmaku: $e');
             }
           } else {
-            debugPrint(
+            AppLog.d(
               'LivePlayer: Danmaku skipped (Controller: $_danmakuController, Enabled: $_danmakuEnabled)',
             );
           }
@@ -416,14 +416,14 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
             }
           });
         } else if (msg['type'] == 'error') {
-          debugPrint('LiveSocket Error: ${msg['msg']}');
+          AppLog.w('LiveSocket Error: ${msg['msg']}');
           if (mounted) {
             Fluttertoast.showToast(msg: "弹幕连接: ${msg['msg']}");
           }
         }
       },
       onError: (e) {
-        debugPrint('LivePlayer: Danmaku Stream Error: $e');
+        AppLog.w('LivePlayer: Danmaku Stream Error: $e');
       },
     );
   }
@@ -465,7 +465,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
           }
         }
       } catch (e) {
-        debugPrint('Error polling popularity: $e');
+        AppLog.w('Error polling popularity: $e');
       }
     });
   }
@@ -533,7 +533,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
 
     if (_focusedControlIndex == 0) {
       // Refresh
-      debugPrint('Refresh clicked');
+      AppLog.d('Refresh clicked');
       Fluttertoast.showToast(msg: "正在刷新直播流...");
       _initializePlayer();
     } else if (_focusedControlIndex == 1) {

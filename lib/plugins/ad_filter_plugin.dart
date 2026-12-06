@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/plugin/plugin_types.dart';
 import '../models/video.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 class AdFilterPlugin extends FeedPlugin {
   @override
@@ -125,15 +126,15 @@ class AdFilterPlugin extends FeedPlugin {
   @override
   Future<void> onEnable() async {
     await _loadConfig();
-    debugPrint('✅ 去广告增强v2.0已启用');
-    debugPrint(
+    AppLog.d('✅ 去广告增强v2.0已启用');
+    AppLog.d(
       '📋 拉黑UP主: ${_config.blockedUpNames.length}个, 屏蔽关键词: ${_config.blockedKeywords.length}个',
     );
   }
 
   @override
   Future<void> onDisable() async {
-    debugPrint('🔴 去广告增强已禁用');
+    AppLog.d('🔴 去广告增强已禁用');
   }
 
   Future<void> _loadConfig() async {
@@ -143,7 +144,7 @@ class AdFilterPlugin extends FeedPlugin {
       try {
         _config = AdFilterConfig.fromJson(jsonDecode(jsonStr));
       } catch (e) {
-        debugPrint('Error loading config: $e');
+        AppLog.w('Error loading config: $e');
       }
     }
   }
@@ -192,7 +193,7 @@ class AdFilterPlugin extends FeedPlugin {
     }
     if (changed) {
       saveConfig(_config);
-      debugPrint('➕ 已拉黑UP主: $name (MID: $mid)');
+      AppLog.d('ad_filter: uploader added to block list');
     }
   }
 
@@ -285,13 +286,13 @@ class AdFilterPlugin extends FeedPlugin {
 
     // 1️⃣ 检查UP主拉黑列表（按名称）- 支持模糊匹配和简繁体
     if (_isUpNameBlocked(upName)) {
-      debugPrint('🚫 拉黑UP主[名称]: $upName - $title');
+      AppLog.d('ad_filter: hidden (blocked uploader name)');
       return false;
     }
 
     // 2️⃣ 检查UP主拉黑列表（按MID）
     if (_config.blockedMids.contains(upMid)) {
-      debugPrint('🚫 拉黑UP主[MID]: $upMid - $title');
+      AppLog.d('ad_filter: hidden (blocked uploader id)');
       return false;
     }
 
@@ -299,7 +300,7 @@ class AdFilterPlugin extends FeedPlugin {
     if (_config.filterSponsored) {
       for (final keyword in _adKeywords) {
         if (title.toLowerCase().contains(keyword.toLowerCase())) {
-          debugPrint('🚫 过滤广告: $title (UP: $upName)');
+          AppLog.d('ad_filter: hidden (sponsored keyword)');
           return false;
         }
       }
@@ -309,7 +310,7 @@ class AdFilterPlugin extends FeedPlugin {
     if (_config.filterClickbait) {
       for (final keyword in _clickbaitKeywords) {
         if (title.toLowerCase().contains(keyword.toLowerCase())) {
-          debugPrint('🚫 过滤标题党: $title');
+          AppLog.d('ad_filter: hidden (clickbait keyword)');
           return false;
         }
       }
@@ -319,7 +320,7 @@ class AdFilterPlugin extends FeedPlugin {
     for (final keyword in _config.blockedKeywords) {
       if (keyword.isNotEmpty &&
           title.toLowerCase().contains(keyword.toLowerCase())) {
-        debugPrint('🚫 自定义屏蔽: $title (关键词: $keyword)');
+        AppLog.d('ad_filter: hidden (custom keyword)');
         return false;
       }
     }
@@ -328,7 +329,7 @@ class AdFilterPlugin extends FeedPlugin {
     if (_config.filterLowQuality &&
         viewCount > 0 &&
         viewCount < _config.minViewCount) {
-      debugPrint('🚫 低播放量: $title (播放: $viewCount)');
+      AppLog.d('ad_filter: hidden (low view count)');
       return false;
     }
 

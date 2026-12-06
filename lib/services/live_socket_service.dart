@@ -8,6 +8,7 @@ import 'package:web_socket_channel/status.dart' as status;
 import 'package:brotli/brotli.dart';
 import 'dart:math'; // For random buvid
 import 'api/live_api.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 import 'auth_service.dart'; // Import AuthService
 
 /// 直播弹幕 Socket 服务
@@ -20,7 +21,7 @@ class LiveSocketService {
   Stream<Map<String, dynamic>> get messageStream => _msgController.stream;
 
   void _log(String msg) {
-    debugPrint(msg);
+    AppLog.d(msg);
   }
 
   bool _isConnected = false;
@@ -209,7 +210,7 @@ class LiveSocketService {
 
       final body = data.sublist(offset + 16, offset + totalLen);
 
-      debugPrint('RX: Op=$op Ver=$ver Len=$totalLen'); // Verbose debug
+      AppLog.d('RX: Op=$op Ver=$ver Len=$totalLen'); // Verbose debug
 
       if (op == 5) {
         // Notification
@@ -220,7 +221,7 @@ class LiveSocketService {
             // debugPrint('JSON: $jsonStr');
             _parseCommand(jsonDecode(jsonStr));
           } catch (e) {
-            debugPrint('JSON decode error: $e');
+            AppLog.w('JSON decode error: $e');
           }
         } else if (ver == 2) {
           // Zlib Compressed
@@ -229,16 +230,16 @@ class LiveSocketService {
             // debugPrint('Zlib Decompressed: ${decompressed.length}');
             _handleMessage(decompressed); // Recursive parse
           } catch (e) {
-            debugPrint('Zlib decode error: $e');
+            AppLog.w('Zlib decode error: $e');
           }
         } else if (ver == 3) {
           // Brotli Compressed
           try {
             final decompressed = brotli.decode(body);
-            debugPrint('Brotli Decompressed: ${decompressed.length}');
+            AppLog.d('Brotli Decompressed: ${decompressed.length}');
             _handleMessage(decompressed); // Recursive parse
           } catch (e) {
-            debugPrint('Brotli decode error: $e');
+            AppLog.w('Brotli decode error: $e');
           }
         }
       } else if (op == 3) {

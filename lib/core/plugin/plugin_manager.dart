@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'plugin.dart';
 import 'plugin_store.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 class PluginManager {
   // 单例模式
@@ -24,11 +25,11 @@ class PluginManager {
   // 注册插件
   void register(Plugin plugin) {
     if (_plugins.any((p) => p.id == plugin.id)) {
-      debugPrint('Warning: Plugin ${plugin.id} already registered.');
+      AppLog.d('Warning: Plugin ${plugin.id} already registered.');
       return;
     }
     _plugins.add(plugin);
-    debugPrint(
+    AppLog.d(
       'PluginManager: Registered ${plugin.name} (${plugin.id}). Total: ${_plugins.length}',
     );
     // 检查并自动启用（如果记录是启用的）
@@ -42,9 +43,9 @@ class PluginManager {
       try {
         await plugin.onEnable();
         _refreshEnabledPlugins();
-        debugPrint('Plugin enabled: ${plugin.name}');
+        AppLog.d('Plugin enabled: ${plugin.name}');
       } catch (e) {
-        debugPrint('Error enabling plugin ${plugin.name}: $e');
+        AppLog.w('Error enabling plugin ${plugin.name}: $e');
       }
     }
   }
@@ -57,14 +58,14 @@ class PluginManager {
       try {
         await plugin.onEnable();
       } catch (e) {
-        debugPrint('Error enabling plugin ${plugin.name}: $e');
+        AppLog.w('Error enabling plugin ${plugin.name}: $e');
         // 如果启用失败，回滚状态? 暂时不回滚，允许重试
       }
     } else {
       try {
         await plugin.onDisable();
       } catch (e) {
-        debugPrint('Error disabling plugin ${plugin.name}: $e');
+        AppLog.w('Error disabling plugin ${plugin.name}: $e');
       }
     }
     await _refreshEnabledPlugins();

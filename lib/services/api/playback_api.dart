@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'base_api.dart';
 import 'sign_utils.dart';
 import '../auth_service.dart';
 import '../codec_service.dart';
 import '../settings_service.dart';
+import 'package:bili_tv_app/services/app_log.dart';
 
 /// 播放相关 API (视频详情、播放地址、弹幕、进度上报)
 class PlaybackApi {
@@ -17,7 +17,7 @@ class PlaybackApi {
       final url =
           'https://api.bilibili.com/x/web-interface/view?bvid=$bvid&_=$timestamp';
       final headers = BaseApi.getHeaders(withCookie: true);
-      debugPrint(
+      AppLog.d(
         '🎬 [API] getVideoInfo headers: ${headers['Cookie'] != null ? 'Cookie present' : 'NO COOKIE'}',
       );
 
