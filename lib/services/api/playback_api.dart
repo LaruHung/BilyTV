@@ -22,6 +22,9 @@ class PlaybackApi {
       );
 
       final response = await http.get(Uri.parse(url), headers: headers);
+      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
+        BaseApi.logApiFailure('getVideoInfo', response);
+      }
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
         if (json['code'] == 0) {
@@ -43,6 +46,9 @@ class PlaybackApi {
         Uri.parse(url),
         headers: BaseApi.getHeaders(),
       );
+      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
+        BaseApi.logApiFailure('getVideoCid', response);
+      }
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);

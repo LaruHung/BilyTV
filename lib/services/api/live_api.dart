@@ -168,6 +168,9 @@ class LiveApi {
         Uri.parse(url),
         headers: BaseApi.getHeaders(withCookie: true),
       );
+      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
+        BaseApi.logApiFailure('getFollowedLive', response);
+      }
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
         if (json['code'] == 0 && json['data'] != null) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'base_api.dart';
+import '../app_log.dart';
 import 'sign_utils.dart';
 import '../auth_service.dart';
 import '../../models/video.dart';
@@ -103,6 +104,93 @@ class VideoApi {
     return [];
   }
 
+  /// 獲取我建立的收藏夾（需要登入）
+  /// 返回 [{'id': int, 'title': String, 'count': int}]
+  static Future<List<Map<String, dynamic>>> getFavFolders() async {
+    final mid = AuthService.mid;
+    if (!AuthService.isLoggedIn || mid == null) return [];
+    try {
+      final response = await http.get(
+        Uri.parse(
+          '${BaseApi.apiBase}/x/v3/fav/folder/created/list-all?up_mid=$mid&type=2',
+        ),
+        headers: BaseApi.getHeaders(withCookie: true),
+      );
+      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
+        BaseApi.logApiFailure('getFavFolders', response);
+        return [];
+      }
+      final json = jsonDecode(response.body);
+      final list = json['data']?['list'] as List? ?? [];
+      return list
+          .whereType<Map>()
+          .map(
+            (f) => {
+              'id': BaseApi.toInt(f['id']),
+              'title': (f['title'] ?? '').toString(),
+              'count': BaseApi.toInt(f['media_count']),
+            },
+          )
+          .where((f) => (f['id'] as int) > 0)
+          .toList();
+    } catch (e) {
+      AppLog.w('getFavFolders error', e.runtimeType);
+      return [];
+    }
+  }
+
+  /// 獲取收藏夾內影片（需要登入），每頁 20 筆
+  /// 返回 {'list': List<Video>, 'hasMore': bool}
+  static Future<Map<String, dynamic>> getFavVideos({
+    required int mediaId,
+    int pn = 1,
+  }) async {
+    if (!AuthService.isLoggedIn) return {'list': <Video>[], 'hasMore': false};
+    try {
+      final response = await http.get(
+        Uri.parse(
+          '${BaseApi.apiBase}/x/v3/fav/resource/list?media_id=$mediaId&pn=$pn&ps=20&platform=web',
+        ),
+        headers: BaseApi.getHeaders(withCookie: true),
+      );
+      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
+        BaseApi.logApiFailure('getFavVideos', response);
+        return {'list': <Video>[], 'hasMore': false};
+      }
+      final json = jsonDecode(response.body);
+      final data = json['data'] as Map<String, dynamic>? ?? {};
+      final medias = data['medias'] as List? ?? [];
+      final videos = <Video>[];
+      for (final m in medias) {
+        if (m is! Map) continue;
+        // type 2 = 影片；attr != 0 通常為已失效
+        if (BaseApi.toInt(m['type']) != 2) continue;
+        final bvid = (m['bvid'] ?? m['bv_id'] ?? '').toString();
+        if (bvid.isEmpty || BaseApi.toInt(m['attr']) != 0) continue;
+        final upper = m['upper'] as Map? ?? {};
+        final cnt = m['cnt_info'] as Map? ?? {};
+        videos.add(
+          Video(
+            bvid: bvid,
+            title: (m['title'] ?? '').toString(),
+            pic: BaseApi.fixPicUrl((m['cover'] ?? '').toString()),
+            ownerName: (upper['name'] ?? '').toString(),
+            ownerFace: BaseApi.fixPicUrl((upper['face'] ?? '').toString()),
+            ownerMid: BaseApi.toInt(upper['mid']),
+            view: BaseApi.toInt(cnt['play']),
+            danmaku: BaseApi.toInt(cnt['danmaku']),
+            duration: BaseApi.toInt(m['duration']),
+            pubdate: BaseApi.toInt(m['pubtime']),
+          ),
+        );
+      }
+      return {'list': videos, 'hasMore': data['has_more'] == true};
+    } catch (e) {
+      AppLog.w('getFavVideos error', e.runtimeType);
+      return {'list': <Video>[], 'hasMore': false};
+    }
+  }
+
   /// 獲取觀看歷史 (需要登入)
   /// 返回 { 'list': List<Video>, 'viewAt': int, 'max': int, 'hasMore': bool }
   static Future<Map<String, dynamic>> getHistory({
@@ -127,6 +215,9 @@ class VideoApi {
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
+      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
+        BaseApi.logApiFailure('getHistory', response);
+      }
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
@@ -251,6 +342,9 @@ class VideoApi {
         ),
         headers: BaseApi.getHeaders(withCookie: true),
       );
+      if (response.statusCode != 200 || !response.body.contains('"code":0')) {
+        BaseApi.logApiFailure('getDynamicFeed', response);
+      }
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);

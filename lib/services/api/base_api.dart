@@ -1,3 +1,4 @@
+import '../app_log.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,26 +16,82 @@ class BaseApi {
   static bool _wbiLoaded = false;
 
   /// 獲取通用請求頭
-  static Map<String, String> getHeaders({bool withCookie = false}) {
-    final headers = {
-      'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
-      'Referer': 'https://www.bilibili.com',
-    };
+  // ── 裝置識別（buvid3/buvid4）──────────────────────────────────────
+  // B 站多數 API（影片資訊、動態、直播關注…）沒有 buvid3 會被風控（-352 或
+  // 回傳網頁）。啟動時向官方 /x/frontend/finger/spi 取得一次並保存；只代表
+  // 這台裝置，不含帳號資訊。
+  static String? _buvid3;
+  static String? _buvid4;
 
+  static Future<void> initBuvid() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _buvid3 = prefs.getString('buvid3');
+      _buvid4 = prefs.getString('buvid4');
+      if (_buvid3 != null && _buvid3!.isNotEmpty) return;
+      final res = await http
+          .get(
+            Uri.parse('$apiBase/x/frontend/finger/spi'),
+            headers: {
+              'User-Agent': _ua,
+              'Referer': 'https://www.bilibili.com/',
+            },
+          )
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body);
+        final data = json['data'];
+        if (json['code'] == 0 && data is Map) {
+          _buvid3 = data['b_3'] as String?;
+          _buvid4 = data['b_4'] as String?;
+          if (_buvid3 != null) await prefs.setString('buvid3', _buvid3!);
+          if (_buvid4 != null) await prefs.setString('buvid4', _buvid4!);
+          AppLog.i('BaseApi: device buvid obtained');
+          return;
+        }
+      }
+      AppLog.w('BaseApi: buvid request failed (HTTP ${res.statusCode})');
+    } catch (e) {
+      AppLog.w('BaseApi: buvid request error', e.runtimeType);
+    }
+  }
+
+  static const String _ua =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+
+  /// 獲取通用請求頭（一律帶裝置 buvid；[withCookie] 時再帶登入 Cookie）
+  static Map<String, String> getHeaders({bool withCookie = false}) {
+    final headers = {'User-Agent': _ua, 'Referer': 'https://www.bilibili.com/'};
+
+    final parts = <String>[];
+    if (_buvid3 != null && _buvid3!.isNotEmpty) parts.add('buvid3=$_buvid3');
+    if (_buvid4 != null && _buvid4!.isNotEmpty) parts.add('buvid4=$_buvid4');
     if (withCookie) {
       final sessdata = AuthService.sessdata;
       final biliJct = AuthService.biliJct;
       if (sessdata != null && sessdata.isNotEmpty) {
-        var cookie = 'SESSDATA=$sessdata';
+        parts.add('SESSDATA=$sessdata');
         if (biliJct != null && biliJct.isNotEmpty) {
-          cookie += '; bili_jct=$biliJct';
+          parts.add('bili_jct=$biliJct');
         }
-        headers['Cookie'] = cookie;
       }
     }
-
+    if (parts.isNotEmpty) headers['Cookie'] = parts.join('; ');
     return headers;
+  }
+
+  /// 記錄 API 失敗原因：只記 API 名稱、HTTP 狀態與 B 站錯誤碼／訊息，不記參數或內容。
+  static void logApiFailure(String api, http.Response res) {
+    String detail;
+    try {
+      final json = jsonDecode(res.body);
+      detail = 'code=${json['code']} msg=${json['message']}';
+    } catch (_) {
+      detail = res.body.trimLeft().startsWith('<')
+          ? 'non-JSON (HTML, likely risk control)'
+          : 'non-JSON';
+    }
+    AppLog.w('API $api failed: HTTP ${res.statusCode} $detail');
   }
 
   /// 從本地儲存載入 WBI keys

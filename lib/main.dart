@@ -6,6 +6,7 @@ import 'package:bili_tv_app/plugins/ad_filter_plugin.dart';
 import 'package:bili_tv_app/plugins/danmaku_enhance_plugin.dart';
 import 'services/app_log.dart';
 import 'services/auth_service.dart';
+import 'services/api/base_api.dart';
 import 'services/local_server.dart';
 
 Future<void> main() async {
@@ -26,6 +27,8 @@ Future<void> main() async {
   await LocalServer.instance.start();
 
   await AuthService.init();
+  // 裝置識別（buvid3），避免 B 站 API 風控；最多等 5 秒
+  await BaseApi.initBuvid();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
   runApp(const BiliTvApp());

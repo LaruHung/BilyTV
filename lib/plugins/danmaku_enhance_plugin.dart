@@ -150,13 +150,13 @@ class DanmakuBlockConfig {
     this.enableFilter = true,
     List<String>? blockKeywords,
     List<String>? fullKeywords,
-  }) : blockKeywords = blockKeywords ?? ['劇透', '前方高能'],
+  }) : blockKeywords = blockKeywords ?? ['剧透', '劇透', '前方高能'],
        fullKeywords = fullKeywords ?? [];
 
   factory DanmakuBlockConfig.fromJson(Map<String, dynamic> json) {
     return DanmakuBlockConfig(
       enableFilter: json['enableFilter'] ?? true,
-      blockKeywords: List<String>.from(json['blockKeywords'] ?? ['劇透', '前方高能']),
+      blockKeywords: List<String>.from(json['blockKeywords'] ?? ['剧透', '劇透', '前方高能']),
       fullKeywords: List<String>.from(json['fullKeywords'] ?? []),
     );
   }

@@ -8,6 +8,7 @@ import 'home/search_tab.dart';
 import 'home/login_tab.dart';
 import 'home/dynamic_tab.dart';
 import 'home/live_tab.dart';
+import 'home/favorites_tab.dart';
 import '../widgets/tv_focusable_item.dart';
 import '../services/auth_service.dart';
 import '../services/settings_service.dart';
@@ -27,12 +28,13 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime? _lastBackPressed;
   DateTime? _backFromSearchHandled; // 防止搜尋鍵盤返回鍵重複處理
 
-  // Tab 順序: 搜尋、首頁、動態、歷史、直播、登入
+  // Tab 順序: 搜尋、首頁、動態、歷史、收藏、直播、登入
   final List<String> _tabIcons = [
     'assets/icons/search.svg',
     'assets/icons/home.svg',
     'assets/icons/dynamic.svg',
     'assets/icons/history.svg',
+    'assets/icons/favorite.svg', // 我的收藏
     'assets/icons/live.svg', // 新增直播圖示
     'assets/icons/user.svg',
   ];
@@ -49,6 +51,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final GlobalKey<HistoryTabState> _historyTabKey =
       GlobalKey<HistoryTabState>();
   final GlobalKey<LoginTabState> _loginTabKey = GlobalKey<LoginTabState>();
+  // 收藏 Tab
+  final GlobalKey<FavoritesTabState> _favoritesTabKey =
+      GlobalKey<FavoritesTabState>();
   // 直播 Tab
   final GlobalKey<LiveTabState> _liveTabKey = GlobalKey<LiveTabState>();
 
@@ -131,6 +136,8 @@ class _HomeScreenState extends State<HomeScreen> {
       } else if (index == 3) {
         _historyTabKey.currentState?.refresh();
       } else if (index == 4) {
+        _favoritesTabKey.currentState?.refresh();
+      } else if (index == 5) {
         _liveTabKey.currentState?.refresh();
       }
       return;
@@ -145,6 +152,8 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (index == 3) {
       _historyTabKey.currentState?.refresh();
     } else if (index == 4) {
+      _favoritesTabKey.currentState?.refresh();
+    } else if (index == 5) {
       _liveTabKey.currentState?.refresh();
     }
   }
@@ -220,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   children: List.generate(_tabIcons.length, (index) {
-                    final isUserTab = index == 5; // User tab is now at index 5
+                    final isUserTab = index == 6; // User tab is now at index 6
                     final avatarUrl = isUserTab && AuthService.isLoggedIn
                         ? AuthService.face
                         : null;
@@ -236,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                       onTap: () => _handleSideBarTap(index), // 按確定鍵才重新整理
                       // 使用者標籤按右鍵導航到設定分類標籤
-                      onMoveRight: index == 4
+                      onMoveRight: index == 5
                           ? () {
                               _liveTabKey.currentState?.focusFirstItem();
                             }
@@ -291,16 +300,22 @@ class _HomeScreenState extends State<HomeScreen> {
           sidebarFocusNode: _sideBarFocusNodes[3],
           isVisible: _selectedTabIndex == 3,
         ),
-        // 4: 直播
-        LiveTab(
-          key: _liveTabKey,
+        // 4: 收藏
+        FavoritesTab(
+          key: _favoritesTabKey,
           sidebarFocusNode: _sideBarFocusNodes[4],
           isVisible: _selectedTabIndex == 4,
         ),
-        // 5: 登入/使用者
+        // 5: 直播
+        LiveTab(
+          key: _liveTabKey,
+          sidebarFocusNode: _sideBarFocusNodes[5],
+          isVisible: _selectedTabIndex == 5,
+        ),
+        // 6: 登入/使用者
         LoginTab(
           key: _loginTabKey,
-          sidebarFocusNode: _sideBarFocusNodes[5],
+          sidebarFocusNode: _sideBarFocusNodes[6],
           onLoginSuccess: _refreshCurrentTab,
         ),
       ],
