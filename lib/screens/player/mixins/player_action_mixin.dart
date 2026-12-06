@@ -10,6 +10,7 @@ import '../../../services/settings_service.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/mpd_generator.dart';
 import '../../../services/local_server.dart';
+import '../../../services/player_headers.dart';
 import '../../../services/api/videoshot_api.dart';
 import '../widgets/settings_panel.dart';
 import '../player_screen.dart';
@@ -248,7 +249,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
           playUrl = LocalServer.instance.mpdUrl;
         } else {
           // 回退到直接 URL (mp4/flv)
-          playUrl = playInfo['url'];
+          playUrl = MpdGenerator.forceHttps(playInfo['url']);
         }
 
         // 创建 VideoPlayerController (带重试逻辑)
@@ -259,14 +260,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
           try {
             videoController = VideoPlayerController.networkUrl(
               Uri.parse(playUrl!),
-              httpHeaders: {
-                'User-Agent':
-                    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
-                'Referer': 'https://www.bilibili.com/',
-                'Origin': 'https://www.bilibili.com',
-                if (AuthService.sessdata != null)
-                  'Cookie': 'SESSDATA=${AuthService.sessdata}',
-              },
+              httpHeaders: kPlayerHttpHeaders,
               viewType: VideoViewType.platformView,
             );
 
@@ -1155,20 +1149,13 @@ mixin PlayerActionMixin on PlayerStateMixin {
           LocalServer.instance.setMpdContent(mpdContent);
           playUrl = LocalServer.instance.mpdUrl;
         } else {
-          playUrl = playInfo['url'];
+          playUrl = MpdGenerator.forceHttps(playInfo['url']);
         }
 
         // 创建新播放器
         videoController = VideoPlayerController.networkUrl(
           Uri.parse(playUrl!),
-          httpHeaders: {
-            'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
-            'Referer': 'https://www.bilibili.com/',
-            'Origin': 'https://www.bilibili.com',
-            if (AuthService.sessdata != null)
-              'Cookie': 'SESSDATA=${AuthService.sessdata}',
-          },
+          httpHeaders: kPlayerHttpHeaders,
           viewType: VideoViewType.platformView,
         );
 
@@ -1271,20 +1258,13 @@ mixin PlayerActionMixin on PlayerStateMixin {
         LocalServer.instance.setMpdContent(mpdContent);
         playUrl = LocalServer.instance.mpdUrl;
       } else {
-        playUrl = playInfo['url'];
+        playUrl = MpdGenerator.forceHttps(playInfo['url']);
       }
 
       // 创建新播放器
       videoController = VideoPlayerController.networkUrl(
         Uri.parse(playUrl!),
-        httpHeaders: {
-          'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
-          'Referer': 'https://www.bilibili.com/',
-          'Origin': 'https://www.bilibili.com',
-          if (AuthService.sessdata != null)
-            'Cookie': 'SESSDATA=${AuthService.sessdata}',
-        },
+        httpHeaders: kPlayerHttpHeaders,
         viewType: VideoViewType.platformView,
       );
 

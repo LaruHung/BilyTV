@@ -10,6 +10,7 @@ import '../../services/api/live_api.dart';
 import '../../services/live_socket_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/time_display.dart';
+import '../../services/mpd_generator.dart';
 import 'widgets/live_settings_panel.dart';
 
 class LivePlayerScreen extends StatefulWidget {
@@ -335,7 +336,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       final oldController = _controller;
 
       _controller = VideoPlayerController.networkUrl(
-        Uri.parse(url),
+        Uri.parse(MpdGenerator.forceHttps(url) ?? url),
         httpHeaders: {
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
