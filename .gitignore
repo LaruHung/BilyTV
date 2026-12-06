@@ -56,3 +56,6 @@ key.properties
 local.properties
 .env
 .env.*
+
+# Gradle build output
+/android/build/
