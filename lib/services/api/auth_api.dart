@@ -9,6 +9,7 @@ class AuthApi {
   /// 獲取使用者資訊 (頭像、暱稱等)
   static Future<void> fetchAndSaveUserInfo() async {
     if (!AuthService.isLoggedIn) return;
+    final generation = AuthService.generation; // 帳號切換後的晚到回應會被丟棄
 
     try {
       final response = await http.get(
@@ -33,6 +34,7 @@ class AuthApi {
             await AuthService.saveUserInfo(
               face: face,
               uname: uname,
+              generation: generation,
               isVip: isVip,
             );
           }

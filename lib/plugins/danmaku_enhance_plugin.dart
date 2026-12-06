@@ -52,7 +52,7 @@ class DanmakuEnhancePlugin extends DanmakuPlugin {
       try {
         _config = DanmakuBlockConfig.fromJson(jsonDecode(jsonStr));
       } catch (e) {
-        AppLog.w('Error loading config: $e');
+        AppLog.w('Error loading config', e.runtimeType);
       }
     }
   }

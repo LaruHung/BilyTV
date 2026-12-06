@@ -1,3 +1,4 @@
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import 'login/login_view.dart';
@@ -31,7 +32,10 @@ class LoginTabState extends State<LoginTab> {
   }
 
   Future<void> _handleLogout() async {
-    await AuthService.logout();
+    final ok = await AuthService.logout();
+    if (!ok) {
+      Fluttertoast.showToast(msg: '登出時有資料未完全清除，請再按一次登出');
+    }
     if (mounted) {
       setState(() {}); // Refresh to show LoginView
     }

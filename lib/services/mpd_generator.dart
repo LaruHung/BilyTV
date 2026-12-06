@@ -15,21 +15,59 @@ class MpdGenerator {
       .replaceAll('"', '&quot;')
       .replaceAll("'", '&apos;');
 
-  /// Upgrade an http:// media URL to https://. Returns null for unusable input.
+  /// Normalise a media URL to HTTPS.
+  ///
+  /// * https://… and //… are accepted (protocol-relative becomes https);
+  /// * http://… on the default port is upgraded to https:// (string-level,
+  ///   so signed query strings are not re-encoded);
+  /// * http with an explicit non-80 port (typical PCDN node, no TLS there),
+  ///   other schemes, relative paths or missing host return null.
   static String? forceHttps(Object? url) {
     if (url is! String || url.isEmpty) return null;
-    if (url.startsWith('//')) return 'https:$url';
-    if (url.startsWith('http://')) return 'https://${url.substring(7)}';
-    return url;
+    final s = url.startsWith('//') ? 'https:$url' : url;
+    final u = Uri.tryParse(s);
+    if (u == null || u.host.isEmpty) return null;
+    if (u.scheme == 'https') return s;
+    if (u.scheme == 'http' && (!u.hasPort || u.port == 80)) {
+      final rest = s.substring('http://'.length);
+      return 'https://${u.hasPort ? rest.replaceFirst(':80', '') : rest}';
+    }
+    return null;
   }
 
   static bool _isHttps(Object? url) =>
       url is String && url.startsWith('https://');
 
   /// Generate a DASH MPD document from [dashData].
-  static Future<String> generate(Map<String, dynamic> dashData) async {
-    final buffer = StringBuffer();
+  ///
+  /// Returns null when no video representation has an HTTPS source, so the
+  /// caller can try another codec / quality instead of publishing an empty
+  /// manifest. (Audio-less output is allowed.)
+  static Future<String?> generate(Map<String, dynamic> dashData) async {
+    final videoReps = StringBuffer();
+    var videoCount = 0;
+    if (dashData['video'] is List) {
+      for (final video in dashData['video']) {
+        if (video is Map<String, dynamic> &&
+            _writeRepresentation(videoReps, video, true)) {
+          videoCount++;
+        }
+      }
+    }
+    if (videoCount == 0) return null;
 
+    final audioReps = StringBuffer();
+    var audioCount = 0;
+    if (dashData['audio'] is List) {
+      for (final audio in dashData['audio']) {
+        if (audio is Map<String, dynamic> &&
+            _writeRepresentation(audioReps, audio, false)) {
+          audioCount++;
+        }
+      }
+    }
+
+    final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     buffer.writeln('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"');
     buffer.writeln(
@@ -42,33 +80,19 @@ class MpdGenerator {
     buffer.writeln(
       '     mediaPresentationDuration="PT${xmlEscape(dashData['duration'])}S">',
     );
-
     buffer.writeln('  <Period>');
-
-    if (dashData['video'] is List) {
-      buffer.writeln(
-        '    <AdaptationSet mimeType="video/mp4" contentType="video" subsegmentAlignment="true" subsegmentStartsWithSAP="1">',
-      );
-      for (final video in dashData['video']) {
-        if (video is Map<String, dynamic>) {
-          _writeRepresentation(buffer, video, true);
-        }
-      }
-      buffer.writeln('    </AdaptationSet>');
-    }
-
-    if (dashData['audio'] is List) {
+    buffer.writeln(
+      '    <AdaptationSet mimeType="video/mp4" contentType="video" subsegmentAlignment="true" subsegmentStartsWithSAP="1">',
+    );
+    buffer.write(videoReps);
+    buffer.writeln('    </AdaptationSet>');
+    if (audioCount > 0) {
       buffer.writeln(
         '    <AdaptationSet mimeType="audio/mp4" contentType="audio" subsegmentAlignment="true" subsegmentStartsWithSAP="1">',
       );
-      for (final audio in dashData['audio']) {
-        if (audio is Map<String, dynamic>) {
-          _writeRepresentation(buffer, audio, false);
-        }
-      }
+      buffer.write(audioReps);
       buffer.writeln('    </AdaptationSet>');
     }
-
     buffer.writeln('  </Period>');
     buffer.writeln('</MPD>');
     return buffer.toString();
@@ -91,13 +115,14 @@ class MpdGenerator {
     return urls;
   }
 
-  static void _writeRepresentation(
+  /// Writes one representation; returns false if it had no HTTPS source.
+  static bool _writeRepresentation(
     StringBuffer buffer,
     Map<String, dynamic> stream,
     bool isVideo,
   ) {
     final urls = _httpsUrls(stream);
-    if (urls.isEmpty) return; // no secure source for this representation
+    if (urls.isEmpty) return false; // no secure source for this representation
 
     final codecs = stream['codecs'] ?? (isVideo ? 'avc1.64001E' : 'mp4a.40.2');
     buffer.write(
@@ -128,5 +153,6 @@ class MpdGenerator {
     }
 
     buffer.writeln('      </Representation>');
+    return true;
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -70,6 +71,16 @@ class AppLog {
   }
 
   static final List<MapEntry<RegExp, String>> _rules = [
+    // loopback MPD token path
+    MapEntry(RegExp(r'/[a-z0-9]{24}\.mpd'), '/<redacted>.mpd'),
+    // JSON style secrets: "access_token":"..."
+    MapEntry(
+      RegExp(
+        r'"(SESSDATA|bili_jct|access_key|access_token|refresh_token|auth_code|csrf|sign)"\s*:\s*"[^"]*"',
+        caseSensitive: false,
+      ),
+      r'"$1":"<redacted>"',
+    ),
     // query strings of URLs (signed CDN URLs, api params)
     MapEntry(RegExp(r'(https?://[^\s?#]+)\?[^\s]*'), r'$1?<redacted>'),
     MapEntry(
@@ -81,7 +92,10 @@ class AppLog {
     ),
     MapEntry(RegExp(r'BV[0-9A-Za-z]{10}'), 'BV<redacted>'),
     MapEntry(
-      RegExp(r'\b(mid|uid|cid|aid|room_?id)\s*[=:]\s*\d+', caseSensitive: false),
+      RegExp(
+        r'\b(mid|uid|cid|aid|room_?id)\s*[=:]\s*\d+',
+        caseSensitive: false,
+      ),
       r'$1=<redacted>',
     ),
   ];
@@ -112,19 +126,26 @@ class AppLog {
     });
   }
 
-  /// Write buffered lines to the rotating file.
+  /// Write buffered lines to the rotating file (each file <= 512 KiB).
   static Future<void> flush() async {
     final file = _file;
     if (file == null || _flushing || _pending.isEmpty) return;
     _flushing = true;
     try {
-      final chunk = '${_pending.join('\n')}\n';
+      final lines = List<String>.from(_pending);
       _pending.clear();
-      if (await file.exists() && await file.length() > _maxFileBytes) {
-        if (await _oldFile!.exists()) await _oldFile!.delete();
-        await file.rename(_oldFile!.path);
+      for (final line in lines) {
+        final bytes = utf8.encode('$line\n');
+        final chunk = bytes.length > _maxFileBytes
+            ? bytes.sublist(0, _maxFileBytes) // a single line is capped too
+            : bytes;
+        final current = await file.exists() ? await file.length() : 0;
+        if (current + chunk.length > _maxFileBytes) {
+          if (await _oldFile!.exists()) await _oldFile!.delete();
+          if (await file.exists()) await file.rename(_oldFile!.path);
+        }
+        await file.writeAsBytes(chunk, mode: FileMode.append);
       }
-      await file.writeAsString(chunk, mode: FileMode.append, flush: true);
     } catch (_) {
       // ignore
     } finally {

@@ -144,7 +144,7 @@ class AdFilterPlugin extends FeedPlugin {
       try {
         _config = AdFilterConfig.fromJson(jsonDecode(jsonStr));
       } catch (e) {
-        AppLog.w('Error loading config: $e');
+        AppLog.w('Error loading config', e.runtimeType);
       }
     }
   }

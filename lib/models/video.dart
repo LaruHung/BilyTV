@@ -213,6 +213,8 @@ class Video {
   // 修復圖片 URL (處理 //xxx 格式)
   static String _fixPicUrl(String url) {
     if (url.startsWith('//')) return 'https:$url';
+    // 本機版禁止外部明文：http 圖片一律升級為 https
+    if (url.startsWith('http://')) return 'https://${url.substring(7)}';
     return url;
   }
 

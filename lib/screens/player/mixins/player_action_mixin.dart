@@ -23,6 +23,9 @@ import 'package:bili_tv_app/services/app_log.dart';
 
 /// 播放器邏輯 Mixin
 mixin PlayerActionMixin on PlayerStateMixin {
+  /// URL of the MPD this player published on the loopback server.
+  String? publishedMpdUrl;
+
   // 初始化
   Future<void> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
@@ -245,12 +248,21 @@ mixin PlayerActionMixin on PlayerStateMixin {
         if (playInfo['dashData'] != null) {
           final mpdContent = await MpdGenerator.generate(playInfo['dashData']);
 
-          // 使用全域性 LocalServer 提供 MPD 內容 (純記憶體)
-          LocalServer.instance.setMpdContent(mpdContent);
-          playUrl = LocalServer.instance.mpdUrl;
+          playUrl = mpdContent == null
+
+              ? null
+
+              : await LocalServer.instance.publish(mpdContent);
+
+          publishedMpdUrl = playUrl;
         } else {
           // 回退到直接 URL (mp4/flv)
           playUrl = MpdGenerator.forceHttps(playInfo['url']);
+        }
+
+        if (playUrl == null) {
+          lastError = '找不到可用的安全（HTTPS）影片來源';
+          continue codecLoop;
         }
 
         // 建立 VideoPlayerController (帶重試邏輯)
@@ -260,7 +272,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
         for (int attempt = 1; attempt <= maxRetries; attempt++) {
           try {
             videoController = VideoPlayerController.networkUrl(
-              Uri.parse(playUrl!),
+              Uri.parse(playUrl),
               httpHeaders: kPlayerHttpHeaders,
               viewType: VideoViewType.platformView,
             );
@@ -517,7 +529,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
     await videoController?.dispose();
     videoController = null;
-    LocalServer.instance.clearMpdContent();
+    LocalServer.instance.release(publishedMpdUrl);
   }
 
   /// 獲取線上觀看人數
@@ -1125,7 +1137,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
     await videoController?.dispose();
     videoController = null;
     videoController = null;
-    LocalServer.instance.clearMpdContent();
+    LocalServer.instance.release(publishedMpdUrl);
 
     try {
       final playInfo = await BilibiliApi.getVideoPlayUrl(
@@ -1147,15 +1159,21 @@ mixin PlayerActionMixin on PlayerStateMixin {
         if (playInfo['dashData'] != null) {
           final mpdContent = await MpdGenerator.generate(playInfo['dashData']);
 
-          LocalServer.instance.setMpdContent(mpdContent);
-          playUrl = LocalServer.instance.mpdUrl;
+          playUrl = mpdContent == null
+
+              ? null
+
+              : await LocalServer.instance.publish(mpdContent);
+
+          publishedMpdUrl = playUrl;
         } else {
           playUrl = MpdGenerator.forceHttps(playInfo['url']);
         }
+        if (playUrl == null) throw Exception('找不到可用的安全（HTTPS）影片來源');
 
         // 建立新播放器
         videoController = VideoPlayerController.networkUrl(
-          Uri.parse(playUrl!),
+          Uri.parse(playUrl),
           httpHeaders: kPlayerHttpHeaders,
           viewType: VideoViewType.platformView,
         );
@@ -1246,7 +1264,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
       // 清理舊播放器
       cancelPlayerListeners();
       await videoController?.dispose();
-      LocalServer.instance.clearMpdContent();
+      LocalServer.instance.release(publishedMpdUrl);
 
       currentQuality = playInfo['currentQuality'] ?? qn;
       currentAudioUrl = playInfo['audioUrl'];
@@ -1256,15 +1274,21 @@ mixin PlayerActionMixin on PlayerStateMixin {
       if (playInfo['dashData'] != null) {
         final mpdContent = await MpdGenerator.generate(playInfo['dashData']);
 
-        LocalServer.instance.setMpdContent(mpdContent);
-        playUrl = LocalServer.instance.mpdUrl;
+        playUrl = mpdContent == null
+
+            ? null
+
+            : await LocalServer.instance.publish(mpdContent);
+
+        publishedMpdUrl = playUrl;
       } else {
         playUrl = MpdGenerator.forceHttps(playInfo['url']);
       }
+      if (playUrl == null) throw Exception('找不到可用的安全（HTTPS）影片來源');
 
       // 建立新播放器
       videoController = VideoPlayerController.networkUrl(
-        Uri.parse(playUrl!),
+        Uri.parse(playUrl),
         httpHeaders: kPlayerHttpHeaders,
         viewType: VideoViewType.platformView,
       );

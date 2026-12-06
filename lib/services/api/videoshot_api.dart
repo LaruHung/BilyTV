@@ -119,7 +119,7 @@ class VideoshotApi {
         },
       );
       await precacheImage(provider, context);
-      AppLog.d('Precached sprite to GPU: ${url.split('/').last}');
+      AppLog.d('Precached sprite to GPU');
     } catch (e) {
       AppLog.w('Failed to precache sprite: $e');
     }
@@ -140,7 +140,7 @@ class VideoshotApi {
         },
       );
       provider.evict();
-      AppLog.d('Evicted sprite from GPU: ${url.split('/').last}');
+      AppLog.d('Evicted sprite from GPU');
     } catch (e) {
       AppLog.w('Failed to evict sprite: $e');
     }

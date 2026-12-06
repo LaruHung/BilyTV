@@ -337,7 +337,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       final oldController = _controller;
 
       _controller = VideoPlayerController.networkUrl(
-        Uri.parse(MpdGenerator.forceHttps(url) ?? url),
+        Uri.parse(
+          MpdGenerator.forceHttps(url) ??
+              (throw Exception('找不到可用的安全（HTTPS）直播來源')),
+        ),
         httpHeaders: {
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',

@@ -52,14 +52,23 @@ class LocalServer {
     return List.generate(24, (_) => chars[_rng.nextInt(chars.length)]).join();
   }
 
-  /// Publish a new MPD; rotates the URL token.
-  void setMpdContent(String content) {
+  /// Publish a new MPD and return its URL (null if the server is unavailable).
+  ///
+  /// Each call rotates the token, so a stale URL can never read a newer MPD.
+  Future<String?> publish(String content) async {
+    if (_server == null) await start(); // retry a failed bind once
+    if (_server == null) {
+      AppLog.e('LocalServer: unavailable, MPD not published');
+      return null;
+    }
     _token = _newToken();
     _currentMpdContent = content;
+    return mpdUrl;
   }
 
-  /// Drop the current MPD (called when the player is disposed / switched).
-  void clearMpdContent() {
+  /// Release the MPD published at [url]; no-op if a newer MPD replaced it.
+  void release(String? url) {
+    if (url == null || _token.isEmpty || url != mpdUrl) return;
     _currentMpdContent = null;
     _token = '';
   }
@@ -70,9 +79,9 @@ class LocalServer {
       final method = request.method;
       final host = request.headers.value(HttpHeaders.hostHeader);
       final okHost = host == '127.0.0.1:$port' || host == '127.0.0.1';
-      final okPath =
-          _token.isNotEmpty && request.uri.path == '/$_token.mpd';
-      final remoteOk = request.connectionInfo?.remoteAddress.isLoopback ?? false;
+      final okPath = _token.isNotEmpty && request.uri.path == '/$_token.mpd';
+      final remoteOk =
+          request.connectionInfo?.remoteAddress.isLoopback ?? false;
 
       if (!remoteOk || !okHost) {
         res.statusCode = HttpStatus.forbidden;
@@ -83,8 +92,11 @@ class LocalServer {
         res.statusCode = HttpStatus.notFound;
       } else {
         res.statusCode = HttpStatus.ok;
-        res.headers.contentType = ContentType('application', 'dash+xml',
-            charset: 'utf-8');
+        res.headers.contentType = ContentType(
+          'application',
+          'dash+xml',
+          charset: 'utf-8',
+        );
         res.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
         if (method == 'GET') res.write(_currentMpdContent);
       }
