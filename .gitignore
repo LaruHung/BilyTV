@@ -45,3 +45,14 @@ app.*.map.json
 /android/app/release
 build_apk.bat
 lib/config/env.dart
+
+# Signing / secrets (keep outside repo)
+key.properties
+**/key.properties
+*.jks
+*.keystore
+*.p12
+*.age
+local.properties
+.env
+.env.*
