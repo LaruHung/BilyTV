@@ -335,7 +335,7 @@ class VideoApi {
 
       final response = await http.get(
         Uri.parse(
-          '${BaseApi.apiBase}/x/polymer/web-dynamic/v1/feed/all?type=all&offset=$offset',
+          '${BaseApi.apiBase}/x/polymer/web-dynamic/v1/feed/all?type=video&offset=$offset',
         ),
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -353,9 +353,11 @@ class VideoApi {
 
           final videos = <Video>[];
 
+          var parseErrors = 0;
+          String? firstError;
           for (final item in items) {
             try {
-              if (item['visible'] != true) continue;
+              if (item['visible'] == false) continue; // 缺欄位時不要整批濾掉
 
               final modules = item['modules'] as Map<String, dynamic>? ?? {};
               final dynamicModule =
@@ -363,7 +365,10 @@ class VideoApi {
               final major =
                   dynamicModule['major'] as Map<String, dynamic>? ?? {};
 
-              if (major['type'] != 'MAJOR_TYPE_ARCHIVE') continue;
+              if (major['type'] != 'MAJOR_TYPE_ARCHIVE' ||
+                  major['archive'] == null) {
+                continue;
+              }
 
               final archive = major['archive'] as Map<String, dynamic>? ?? {};
               final author =
@@ -393,10 +398,21 @@ class VideoApi {
                 ),
               );
             } catch (e) {
+              parseErrors++;
+              firstError ??= e.runtimeType.toString();
               continue;
             }
           }
 
+          if (items.isNotEmpty && videos.isEmpty) {
+            AppLog.w(
+              'API getDynamicFeed: ${items.length} items but 0 videos (parseErrors=$parseErrors first=$firstError)',
+            );
+          } else {
+            AppLog.d(
+              'API getDynamicFeed: items=${items.length} videos=${videos.length}',
+            );
+          }
           return DynamicFeed(
             videos: videos,
             offset: newOffset,
