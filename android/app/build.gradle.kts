@@ -1,8 +1,22 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing material lives OUTSIDE the repository.
+// Path: $BILITV_KEY_PROPERTIES, default android/key.properties (git-ignored)
+// (keys: storeFile, storePassword, keyAlias, keyPassword). Never commit it.
+val keyPropertiesFile = file(
+    System.getenv("BILITV_KEY_PROPERTIES")
+        ?: rootProject.file("key.properties").path
+)
+val keyProperties = Properties().apply {
+    if (keyPropertiesFile.exists()) FileInputStream(keyPropertiesFile).use { load(it) }
 }
 
 android {
@@ -20,29 +34,57 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.bili.tv.bili_tv_app"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Own application id: independent from upstream builds.
+        applicationId = "com.bear.bilitv"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // ndk {
-        //    // abiFilters.add("armeabi-v7a")
-        // }
+        // One universal APK for 32-bit and 64-bit ARM TVs (no x86 / x86_64).
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            if (keyPropertiesFile.exists()) {
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+                storeType = "PKCS12"
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Never fall back to the debug key for release artifacts
+            // (release tasks fail below when the signing file is missing).
+            signingConfig = signingConfigs.getByName("release")
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }
 
 flutter {
     source = "../.."
+}
+
+tasks.configureEach {
+    if (name.contains("Release") && (name.startsWith("assemble") || name.startsWith("bundle") || name.startsWith("package"))) {
+        doFirst {
+            if (!keyPropertiesFile.exists()) {
+                throw GradleException("Release signing config not found: ${keyPropertiesFile.path}")
+            }
+        }
+    }
 }
