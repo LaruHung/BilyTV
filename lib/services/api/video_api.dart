@@ -359,47 +359,42 @@ class VideoApi {
             try {
               if (item['visible'] == false) continue; // 缺欄位時不要整批濾掉
 
-              final modules = item['modules'] as Map<String, dynamic>? ?? {};
-              final dynamicModule =
-                  modules['module_dynamic'] as Map<String, dynamic>? ?? {};
-              final major =
-                  dynamicModule['major'] as Map<String, dynamic>? ?? {};
+              Map<String, dynamic> m(Object? v) =>
+                  v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+              String str(Object? v) => v == null ? '' : v.toString();
 
-              if (major['type'] != 'MAJOR_TYPE_ARCHIVE' ||
-                  major['archive'] == null) {
+              final modules = m(item['modules']);
+              final major = m(m(modules['module_dynamic'])['major']);
+              if (str(major['type']) != 'MAJOR_TYPE_ARCHIVE' ||
+                  major['archive'] is! Map) {
                 continue;
               }
-
-              final archive = major['archive'] as Map<String, dynamic>? ?? {};
-              final author =
-                  modules['module_author'] as Map<String, dynamic>? ?? {};
-              final stat = archive['stat'] as Map<String, dynamic>? ?? {};
-
-              final viewValue = stat['play'] ?? stat['view'] ?? 0;
-              final danmakuValue = stat['danmaku'] ?? 0;
+              final archive = m(major['archive']);
+              final author = m(modules['module_author']);
+              final stat = m(archive['stat']);
+              final bvid = str(archive['bvid']);
+              if (bvid.isEmpty) continue;
 
               videos.add(
                 Video(
-                  bvid: archive['bvid'] ?? '',
-                  title: archive['title'] ?? '',
-                  pic: BaseApi.fixPicUrl(archive['cover'] ?? ''),
-                  ownerName: author['name'] ?? '',
-                  ownerFace: BaseApi.fixPicUrl(author['face'] ?? ''),
-                  ownerMid: author['mid'] ?? 0,
-                  view: BaseApi.toInt(viewValue),
-                  danmaku: BaseApi.toInt(danmakuValue),
+                  bvid: bvid,
+                  title: str(archive['title']),
+                  pic: BaseApi.fixPicUrl(str(archive['cover'])),
+                  ownerName: str(author['name']),
+                  ownerFace: BaseApi.fixPicUrl(str(author['face'])),
+                  ownerMid: BaseApi.toInt(author['mid']),
+                  view: BaseApi.toInt(stat['play'] ?? stat['view']),
+                  danmaku: BaseApi.toInt(stat['danmaku']),
                   duration: BaseApi.parseDuration(
-                    archive['duration_text'] ?? '',
+                    str(archive['duration_text']),
                   ),
-                  pubdate: author['pub_ts'] ?? 0,
-                  badge:
-                      (archive['badge'] as Map<String, dynamic>?)?['text'] ??
-                      '',
+                  pubdate: BaseApi.toInt(author['pub_ts']),
+                  badge: str(m(archive['badge'])['text']),
                 ),
               );
             } catch (e) {
               parseErrors++;
-              firstError ??= e.runtimeType.toString();
+              firstError ??= e.toString().split('\n').first; // 只含型別資訊
               continue;
             }
           }
