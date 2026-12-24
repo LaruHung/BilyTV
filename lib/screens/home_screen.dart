@@ -12,6 +12,8 @@ import 'home/favorites_tab.dart';
 import '../widgets/tv_focusable_item.dart';
 import '../services/auth_service.dart';
 import '../services/settings_service.dart';
+import '../services/update/update_service.dart';
+import '../services/update/update_ui.dart';
 
 /// 主頁框架 - 完全按照 animeone_tv_app 的方式
 class HomeScreen extends StatefulWidget {
@@ -23,7 +25,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _selectedTabIndex = 1; // 預設選中首頁
   DateTime? _lastBackPressed;
   DateTime? _backFromSearchHandled; // 防止搜尋鍵盤返回鍵重複處理
@@ -60,6 +62,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // 自動檢查更新：啟動後稍等，避免與首頁載入搶資源（每 24 小時最多一次成功檢查）
+    Future.delayed(const Duration(seconds: 8), _autoCheckUpdate);
     _sideBarFocusNodes = List.generate(
       _tabIcons.length,
       (index) => FocusNode(),
@@ -72,6 +77,27 @@ class _HomeScreenState extends State<HomeScreen> {
       FocusManager.instance.highlightStrategy =
           FocusHighlightStrategy.alwaysTraditional;
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 電視從待機回到前景時也檢查（Home 鍵退出後行程常不會被結束）
+    if (state == AppLifecycleState.resumed) {
+      Future.delayed(const Duration(seconds: 5), _autoCheckUpdate);
+    }
+  }
+
+  Future<void> _autoCheckUpdate() async {
+    if (!mounted || UpdateService.instance.busy) return;
+    try {
+      final info = await UpdateService.instance.check();
+      // 只在首頁位於最上層時提示（播放中不打擾）
+      if (info == null || !mounted) return;
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      await showUpdateFlow(context, info);
+    } catch (_) {
+      // 自動檢查失敗不打擾使用者（已記日誌）
+    }
   }
 
   // 啟用焦點系統
@@ -120,6 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     for (var node in _sideBarFocusNodes) {
       node.dispose();
     }

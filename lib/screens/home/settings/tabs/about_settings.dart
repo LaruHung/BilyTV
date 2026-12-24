@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../services/app_log.dart';
+import '../../../../services/update/update_service.dart';
+import '../../../../services/update/update_ui.dart';
 import '../widgets/setting_action_row.dart';
 
-/// 關於：顯示版本與詳細日誌開關。
+/// 關於：版本、手動檢查更新與詳細日誌開關。
 ///
-/// 本機版已移除 App 內更新；更新由管理電腦以 adb 安裝新版 APK。
+/// 更新來源：GitHub LaruHung/BilyTV 的最新 release（說明檔需實體金鑰簽章）。
 class AboutSettings extends StatefulWidget {
   final VoidCallback onMoveUp;
   final FocusNode? sidebarFocusNode;
@@ -23,6 +25,8 @@ class AboutSettings extends StatefulWidget {
 class _AboutSettingsState extends State<AboutSettings> {
   String _currentVersion = '';
   bool _verbose = AppLog.verbose;
+  bool _checking = false;
+  String _checkResult = '';
   final FocusNode _versionFocusNode = FocusNode();
   final FocusNode _logFocusNode = FocusNode();
 
@@ -48,6 +52,26 @@ class _AboutSettingsState extends State<AboutSettings> {
     } catch (_) {}
   }
 
+  Future<void> _manualCheck() async {
+    if (_checking || UpdateService.instance.busy) return;
+    setState(() {
+      _checking = true;
+      _checkResult = '檢查中…';
+    });
+    try {
+      final info = await UpdateService.instance.check(manual: true);
+      if (!mounted) return;
+      setState(() => _checkResult = info == null ? '已是最新版本' : '有新版本 ${info.versionName}');
+      if (info != null) await showUpdateFlow(context, info);
+    } on UpdateException catch (e) {
+      if (mounted) setState(() => _checkResult = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _checkResult = '檢查失敗');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
   Future<void> _toggleVerbose() async {
     final next = !_verbose;
     await AppLog.setVerbose(next);
@@ -61,14 +85,15 @@ class _AboutSettingsState extends State<AboutSettings> {
       children: [
         SettingActionRow(
           label: '版本',
-          value: '${_currentVersion.isEmpty ? '-' : _currentVersion}（更新：由管理電腦以 adb 安裝）',
-          buttonLabel: '—',
+          value: '${_currentVersion.isEmpty ? '-' : _currentVersion}'
+              '${_checkResult.isEmpty ? '' : '　$_checkResult'}',
+          buttonLabel: _checking ? '檢查中' : '檢查更新',
           autofocus: true,
           focusNode: _versionFocusNode,
           isFirst: true,
           onMoveUp: widget.onMoveUp,
           sidebarFocusNode: widget.sidebarFocusNode,
-          onTap: null,
+          onTap: _manualCheck,
         ),
         SettingActionRow(
           label: '詳細日誌',

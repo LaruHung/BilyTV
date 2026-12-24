@@ -37,16 +37,16 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // One universal APK for 32-bit and 64-bit ARM TVs (no x86 / x86_64).
+        // 32-bit ARM only (also runs on arm64 devices).
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            abiFilters += listOf("armeabi-v7a")
         }
     }
 
     // Keep the universal APK ARM-only (some AARs ship x86_64 libs regardless of abiFilters).
     packaging {
         jniLibs {
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            excludes += listOf("lib/x86/**", "lib/x86_64/**", "lib/arm64-v8a/**")
         }
     }
 

@@ -1,19 +1,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 网络权限（本機版僅此一項權限） -->
+    <!-- 网络权限 -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- BilyTV 自動更新：交給系統安裝程式（每次都有系統確認畫面） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 
     <!-- TV 应用声明 -->
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 
     <!--
-      BiliTV local build hardening:
-      - no REQUEST_INSTALL_PACKAGES / storage permissions / FileProvider (in-app update removed)
+      BilyTV hardening:
+      - in-app update: signed manifest (Security Key) + SHA-256 + package/signer/versionCode checks
+        before PackageInstaller; no storage permissions / FileProvider
       - cleartext only to 127.0.0.1 (loopback MPD), see network_security_config
       - app data excluded from cloud backup and device transfer (login session)
     -->
     <application
-        android:label="BiliTV"
+        android:label="BilyTV"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
@@ -47,6 +50,10 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false"/>
 
         <meta-data
             android:name="flutterEmbedding"

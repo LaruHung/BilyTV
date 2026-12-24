@@ -1,7 +1,7 @@
 name: bili_tv_app
-description: "BiliTV - 嗶哩嗶哩電視版客戶端（本機修改版）"
+description: "BilyTV - 嗶哩嗶哩電視版客戶端（BiliTV 安全強化修改版）"
 publish_to: 'none'
-version: 1.2.2+2
+version: 1.3.0+3
 
 environment:
   sdk: ^3.10.3
@@ -34,6 +34,8 @@ dependencies:
   
   # Crypto for MD5 signing
   crypto: ^3.0.3
+  # Ed25519 (pure Dart) for verifying signed update manifests on Android < 13
+  cryptography: ^2.7.0
   
   # Video Player - ExoPlayer (via video_player) for H.265 HW Decode
   # 升级到 2.10.0+ 以支持 VideoViewType.platformView (SurfaceView 渲染模式)

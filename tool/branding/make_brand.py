@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate minimalist BiliTV splash + launcher icon + TV banner (Pillow only).
+"""Generate minimalist BilyTV splash + launcher icon + TV banner (Pillow only).
 
-Design: dark background, rounded TV outline with two antennas, "BiliTV" inside
+Design: dark background, rounded TV outline with two antennas, "BilyTV" inside
 ("Bili" white, "TV" accent). Rendered at 4x and downsampled for anti-aliasing.
 Font: Poppins (SIL OFL 1.1, see fonts/OFL.txt).
 """
@@ -41,14 +41,14 @@ def draw_logo(d, cx, cy, w, accent=ACCENT):
     inner_w = (x1 - x0) - stroke * 2 - w * 0.14
     size = int(w * 0.30)
     font = ImageFont.truetype(str(FONT), size)
-    while d.textlength("BiliTV", font=font) > inner_w:
+    while d.textlength("BilyTV", font=font) > inner_w:
         size -= 2
         font = ImageFont.truetype(str(FONT), size)
-    wb = d.textlength("Bili", font=font)
+    wb = d.textlength("Bily", font=font)
     wt = d.textlength("TV", font=font)
     tx = cx - (wb + wt) / 2
     ty = (y0 + y1) / 2
-    d.text((tx, ty), "Bili", font=font, fill=WHITE, anchor="lm")
+    d.text((tx, ty), "Bily", font=font, fill=WHITE, anchor="lm")
     d.text((tx + wb, ty), "TV", font=font, fill=accent, anchor="lm")
 
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'screens/splash_screen.dart';
@@ -8,10 +9,13 @@ import 'services/app_log.dart';
 import 'services/auth_service.dart';
 import 'services/api/base_api.dart';
 import 'services/local_server.dart';
+import 'services/update/update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppLog.init();
+  // 清掉上次中斷的更新暫存（不等待，避免拖慢啟動）
+  unawaited(UpdateService.instance.cleanupStale());
 
   // 🔥 增大圖片記憶體快取，防止播放影片時主頁圖片被回收
   PaintingBinding.instance.imageCache.maximumSize = 500; // 500張圖片
@@ -40,7 +44,7 @@ class BiliTvApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'BiliTV',
+      title: 'BilyTV',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,

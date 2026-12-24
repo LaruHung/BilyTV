@@ -1,6 +1,7 @@
-> **本機修改版說明（BiliTV local build）**
-> 本版本修改自 [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV)（MIT License，原作者版權聲明見 `LICENSE`）。
-> 主要修改：播放器不再把登入 Cookie 送往 CDN、移除區網管理 API 與 App 內更新、移除空降助手、登入狀態改用 Keystore 加密儲存、禁止外部明文連線、自有簽章、介面改繁體中文、簡約品牌圖（Poppins 字型，SIL OFL）。
+> **BilyTV —— BiliTV 安全強化修改版**
+> 本專案修改自 [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV)（MIT License，原作者版權聲明見 `LICENSE`）。
+> 主要修改：播放器不再把登入 Cookie 送往 CDN、移除區網管理 API、移除空降助手、登入狀態改用 Keystore 加密儲存、禁止外部明文連線、自有簽章、介面改繁體中文、簡約品牌圖（Poppins 字型，SIL OFL）、只發 armeabi-v7a。
+> App 內更新已改寫：只接受以實體 Security Key 簽章的版本說明檔，並核對 APK 的 SHA-256、套件名稱、版本號與簽章憑證，詳見 [docs/RELEASING.md](docs/RELEASING.md)。下載請到本專案的 Releases。
 > 本修改版與原作者及 bilibili 官方無關。
 
 ## 原生 Android TV 版本（繁体中文支持）
