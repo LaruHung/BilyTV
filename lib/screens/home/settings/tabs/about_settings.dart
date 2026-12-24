@@ -47,7 +47,7 @@ class _AboutSettingsState extends State<AboutSettings> {
     try {
       final info = await PackageInfo.fromPlatform();
       if (mounted) {
-        setState(() => _currentVersion = '${info.version}+${info.buildNumber}');
+        setState(() => _currentVersion = 'v${info.version}');
       }
     } catch (_) {}
   }

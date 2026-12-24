@@ -35,7 +35,8 @@ android {
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        // BilyTV uses a single integer version: versionName == versionCode (e.g. "3").
+        versionName = flutter.versionCode.toString()
 
         // 32-bit ARM only (also runs on arm64 devices).
         ndk {

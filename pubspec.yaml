@@ -1,7 +1,8 @@
 name: bili_tv_app
 description: "BilyTV - 嗶哩嗶哩電視版客戶端（BiliTV 安全強化修改版）"
 publish_to: 'none'
-version: 1.0.0+3
+# 版本規則：只用一個整數 N（tag vN），寫成 N.0.0+N；Android versionName 顯示 N
+version: 3.0.0+3
 
 environment:
   sdk: ^3.10.3
