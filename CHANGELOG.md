@@ -4,6 +4,7 @@ Modified from [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV) @ 01d3
 
 ## v5
 - New application id `io.github.laruhung.bilytv` and a new release signing key. Android treats it as a different app: uninstall the old BilyTV, install v5 and sign in again. Older installs no longer receive updates.
+- Update manifests can be signed with either of two security keys.
 
 ## v4
 - Code cleanup: commented-out debug output and an unused font removed.
