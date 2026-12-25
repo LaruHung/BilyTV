@@ -73,6 +73,9 @@ It focuses on security hardening, a lightweight startup, and smooth performance 
 3. 開啟 BilyTV，到「我的」分頁用 bilibili 手機 App 掃碼登入。
    Open BilyTV and sign in from the "我的" (Me) tab by scanning the QR code with the bilibili mobile app.
 
+**從 v4 以前升級**：v5 起 App ID 與簽章金鑰都已更換，Android 會把它當成另一個 App，舊版無法自動更新。請先解除安裝舊版，再安裝新版並重新登入。舊版檢查更新時若出現「更新資訊驗證失敗」，屬正常現象。
+**Upgrading from v4 or earlier**: v5 uses a new application id and signing key, so Android treats it as a different app and old versions cannot update automatically. Uninstall the old app, install the new one and sign in again. If an old version reports that the update information failed verification, that is expected.
+
 ## 🔄 更新與安全
 ## 🔄 Updates and security
 
