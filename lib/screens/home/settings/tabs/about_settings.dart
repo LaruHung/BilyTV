@@ -104,6 +104,15 @@ class _AboutSettingsState extends State<AboutSettings> {
           sidebarFocusNode: widget.sidebarFocusNode,
           onTap: _toggleVerbose,
         ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(15, 24, 15, 0),
+          child: Text(
+            'BilyTV 修改自 Hyper-Beast/BiliTV（MIT License，原作者 kirin）\n'
+            '本版重點：安全強化、程式啟動輕量化、針對低階硬體優化\n'
+            '與原作者及 bilibili 官方無關',
+            style: TextStyle(color: Colors.white38, fontSize: 13, height: 1.5),
+          ),
+        ),
       ],
     );
   }
