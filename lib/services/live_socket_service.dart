@@ -12,9 +12,18 @@ import 'package:bili_tv_app/services/app_log.dart';
 import 'auth_service.dart'; // Import AuthService
 
 /// 直播彈幕 Socket 服務
+///
+/// 斷線時會自動重連：退避 2/4/8/16/30 秒，連續最多 [maxReconnectAttempts] 次。
+/// 連線穩定（收到心跳回覆）後次數歸零。
 class LiveSocketService {
+  static const int maxReconnectAttempts = 5;
+  static const List<int> _reconnectDelaySeconds = [2, 4, 8, 16, 30];
+  static const Duration _connectTimeout = Duration(seconds: 10);
+
   WebSocketChannel? _channel;
+  StreamSubscription? _channelSubscription;
   Timer? _heartbeatTimer;
+  Timer? _reconnectTimer;
   final StreamController<Map<String, dynamic>> _msgController =
       StreamController.broadcast();
 
@@ -24,98 +33,199 @@ class LiveSocketService {
     AppLog.d(msg);
   }
 
+  /// 目前要連的房間；null 表示已手動斷開，不再重連
+  int? _roomId;
+
+  /// 連線序號。每次開新連線或斷開就 +1，舊連線的回呼據此作廢
+  int _connectSeq = 0;
+  int _reconnectAttempts = 0;
+  bool _isConnecting = false;
+  bool _disposed = false;
+
   bool _isConnected = false;
   bool get isConnected => _isConnected;
 
-  /// 連線直播間
+  /// 已連線、連線中、或已排定重連。為 false 時才需要再呼叫 [connect]
+  bool get isActive =>
+      _isConnected || _isConnecting || (_reconnectTimer?.isActive ?? false);
+
+  void _emit(Map<String, dynamic> msg) {
+    if (!_msgController.isClosed) _msgController.add(msg);
+  }
+
+  /// 連線直播間（重連次數歸零）
   Future<void> connect(int roomId) async {
-    disconnect(); // 先斷開舊連線
+    if (_disposed) return;
+    _roomId = roomId;
+    _reconnectAttempts = 0;
+    _reconnectTimer?.cancel();
+    await _open(roomId, isReconnect: false);
+  }
+
+  bool _isStaleConnect(int seq) => _disposed || seq != _connectSeq;
+
+  Future<WebSocket> _connectSocket(String wssUrl) {
+    final future = WebSocket.connect(
+      wssUrl,
+      headers: {
+        'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Origin': 'https://live.bilibili.com',
+        'Referer': 'https://live.bilibili.com/',
+      },
+    );
+    return future.timeout(
+      _connectTimeout,
+      onTimeout: () {
+        // 逾時後才連上的 socket 直接關掉，避免殘留
+        future.then((s) => s.close(), onError: (_) {});
+        throw TimeoutException('WebSocket connect timeout');
+      },
+    );
+  }
+
+  Future<void> _open(int roomId, {required bool isReconnect}) async {
+    _closeChannel(); // 先斷開舊連線
+    final seq = ++_connectSeq;
+    _isConnecting = true;
+    String? failure;
 
     try {
       // 1. 獲取彈幕伺服器配置
       final conf = await LiveApi.getDanmakuConf(roomId);
-      if (conf == null) {
-        _msgController.add({'type': 'error', 'msg': '獲取彈幕配置失敗'});
-        return;
-      }
+      if (_isStaleConnect(seq)) return;
 
-      final token = conf['token'];
-      final hostList = conf['host_list'] as List;
-      if (hostList.isEmpty) return;
+      final hostList = conf == null ? null : conf['host_list'] as List?;
+      if (conf == null || hostList == null || hostList.isEmpty) {
+        failure = '獲取彈幕配置失敗';
+      } else {
+        final token = conf['token'];
 
-      // 優先使用 wss
-      final hostInfo = hostList.firstWhere(
-        (h) => h['wss_port'] != null,
-        orElse: () => hostList.first,
-      );
-      final host = hostInfo['host'];
-      final port = hostInfo['wss_port'] ?? hostInfo['port'];
-      final wssUrl = 'wss://$host:$port/sub';
-
-      _log('🔌 Connecting to Live WS: $wssUrl');
-
-      // 2. 建立連線
-      try {
-        final socket = await WebSocket.connect(
-          wssUrl,
-          headers: {
-            'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Origin': 'https://live.bilibili.com',
-            'Referer': 'https://live.bilibili.com/',
-          },
+        // 優先使用 wss
+        final hostInfo = hostList.firstWhere(
+          (h) => h['wss_port'] != null,
+          orElse: () => hostList.first,
         );
+        final host = hostInfo['host'];
+        final port = hostInfo['wss_port'] ?? hostInfo['port'];
+        final wssUrl = 'wss://$host:$port/sub';
 
-        socket.pingInterval = const Duration(seconds: 10);
-        _channel = IOWebSocketChannel(socket);
-        _isConnected = true;
-        _log('🚀 WS Connected & Channel Ready');
+        _log('🔌 Connecting to Live WS: $wssUrl');
 
-        // 5. 監聽訊息 (先監聽，再傳送)
-        _channel!.stream.listen(
-          (message) {
-            try {
-              _handleMessage(message);
-            } catch (e) {
-              _log('Message Handle Error: $e');
-            }
-          },
-          onError: (error) {
-            _log('WS Error: $error');
-            _isConnected = false;
-            _msgController.add({'type': 'error', 'msg': '連線中斷: $error'});
-            disconnect();
-          },
-          onDone: () {
-            _log(
-              'WS Closed (Code: ${socket.closeCode}, Reason: ${socket.closeReason})',
-            );
-            _isConnected = false;
-            disconnect();
-          },
-        );
+        // 2. 建立連線
+        WebSocket? socket;
+        try {
+          socket = await _connectSocket(wssUrl);
+        } catch (e) {
+          _log('WS Handshake Error: $e');
+          failure = '握手失敗: $e';
+        }
 
-        // 3. 傳送進房認證包
-        _sendAuth(roomId, token);
+        if (_isStaleConnect(seq)) {
+          // 等待期間已被取代或已離開：剛連上的也要關掉
+          socket?.close();
+          return;
+        }
 
-        // 4. 開啟心跳
-        _startHeartbeat();
-      } catch (e) {
-        _log('WS Handshake Error: $e');
-        _msgController.add({'type': 'error', 'msg': '握手失敗: $e'});
-        return;
+        if (socket != null) {
+          final ws = socket;
+          ws.pingInterval = const Duration(seconds: 10);
+          final channel = IOWebSocketChannel(ws);
+          _channel = channel;
+          _isConnected = true;
+          _isConnecting = false;
+          _log('🚀 WS Connected & Channel Ready');
+
+          // 5. 監聽訊息 (先監聽，再傳送)
+          _channelSubscription = channel.stream.listen(
+            (message) {
+              if (seq != _connectSeq) return;
+              try {
+                _handleMessage(message);
+              } catch (e) {
+                _log('Message Handle Error: $e');
+              }
+            },
+            onError: (error) {
+              if (seq != _connectSeq) return;
+              _log('WS Error: $error');
+              _onConnectionLost(message: '連線中斷: $error', notify: false);
+            },
+            onDone: () {
+              if (seq != _connectSeq) return;
+              _log(
+                'WS Closed (Code: ${ws.closeCode}, Reason: ${ws.closeReason})',
+              );
+              _onConnectionLost(message: '連線已關閉', notify: false);
+            },
+          );
+
+          // 3. 傳送進房認證包
+          _sendAuth(roomId, token);
+
+          // 4. 開啟心跳
+          _startHeartbeat();
+          return;
+        }
       }
     } catch (e) {
       _log('Connect Error: $e');
-      _msgController.add({'type': 'error', 'msg': '連線失敗: $e'});
+      failure = '連線失敗: $e';
     }
+
+    if (_isStaleConnect(seq)) return;
+    _isConnecting = false;
+    // 第一次連線失敗照舊提示；自動重連中的失敗不重複提示
+    _onConnectionLost(message: failure, notify: !isReconnect);
   }
 
-  void disconnect() {
+  /// 連線失敗或中斷：以退避方式排定重連，最多 [maxReconnectAttempts] 次
+  void _onConnectionLost({String? message, required bool notify}) {
+    _closeChannel();
+    _isConnecting = false;
+    final roomId = _roomId;
+    if (_disposed || roomId == null) return;
+
+    if (_reconnectAttempts >= maxReconnectAttempts) {
+      _log('Live WS: give up after $_reconnectAttempts reconnect attempts');
+      _emit({'type': 'error', 'msg': '連線中斷，已重試 $maxReconnectAttempts 次仍無法恢復'});
+      return;
+    }
+
+    if (notify && message != null) {
+      _emit({'type': 'error', 'msg': message});
+    }
+
+    final delay = Duration(seconds: _reconnectDelaySeconds[_reconnectAttempts]);
+    _reconnectAttempts++;
+    _log(
+      'Live WS: reconnect $_reconnectAttempts/$maxReconnectAttempts in ${delay.inSeconds}s (${message ?? ''})',
+    );
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(delay, () {
+      if (_disposed || _roomId != roomId) return;
+      _open(roomId, isReconnect: true);
+    });
+  }
+
+  /// 關閉目前的連線（不影響重連計畫）
+  void _closeChannel() {
+    _channelSubscription?.cancel();
+    _channelSubscription = null;
     _channel?.sink.close(status.goingAway);
     _channel = null;
     _heartbeatTimer?.cancel();
     _isConnected = false;
+  }
+
+  /// 手動斷開：取消重連，進行中的連線作廢
+  void disconnect() {
+    _roomId = null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _connectSeq++;
+    _isConnecting = false;
+    _closeChannel();
   }
 
   void _sendAuth(int roomId, String token) {
@@ -246,7 +356,9 @@ class LiveSocketService {
         // Heartbeat Reply
         final viewers = ByteData.sublistView(body).getUint32(0);
         // debugPrint('Heartbeat Reply: $viewers');
-        _msgController.add({'type': 'popularity', 'count': viewers});
+        // 收到心跳回覆 = 連線穩定，重連次數歸零
+        _reconnectAttempts = 0;
+        _emit({'type': 'popularity', 'count': viewers});
       } else if (op == 8) {
         // Auth Reply
         _log('✅ Live WS Auth Success');
@@ -280,7 +392,7 @@ class LiveSocketService {
           // ignore
         }
 
-        _msgController.add({
+        _emit({
           'type': 'danmaku',
           'content': content,
           'user': userName,
@@ -297,6 +409,7 @@ class LiveSocketService {
   }
 
   void dispose() {
+    _disposed = true;
     disconnect();
     _msgController.close();
   }

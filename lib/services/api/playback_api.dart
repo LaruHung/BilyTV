@@ -314,6 +314,8 @@ class PlaybackApi {
     return [];
   }
 
+  static const Duration _heartbeatTimeout = Duration(seconds: 5);
+
   /// 上報播放進度 (Heartbeat)
   static Future<bool> reportProgress({
     required String bvid,
@@ -343,10 +345,10 @@ class PlaybackApi {
       final url =
           'https://api.bilibili.com/x/click-interface/web/heartbeat?$queryString';
 
-      final response = await http.post(
-        Uri.parse(url),
-        headers: BaseApi.getHeaders(withCookie: true),
-      );
+      // 心跳不重要到值得久等：5 秒沒回就放棄 (TimeoutException 由下方 catch 吃掉)
+      final response = await http
+          .post(Uri.parse(url), headers: BaseApi.getHeaders(withCookie: true))
+          .timeout(_heartbeatTimeout);
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);

@@ -29,6 +29,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
   // 初始化
   Future<void> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       danmakuEnabled = prefs.getBool('danmaku_enabled') ?? true;
       danmakuOpacity = prefs.getDouble('danmaku_opacity') ?? 0.6;
@@ -54,7 +55,297 @@ mixin PlayerActionMixin on PlayerStateMixin {
     await prefs.setBool('hide_bottom_danmaku', hideBottomDanmaku);
   }
 
+  // ===== 開流（初次載入／切分集／切畫質共用） =====
+
+  /// 開流世代。每開始一次新的開流、或釋放播放器時 +1。
+  /// 進行中的舊流程在每個 await 之後比對，不一致就收手，
+  /// 並釋放自己剛建立的 controller 與 MPD。
+  int _openGeneration = 0;
+
+  /// 已進入退出流程（disposePlayer 已執行過）。
+  bool _playerReleased = false;
+  Future<void>? _releaseFuture;
+
+  /// 已建立但 initialize 尚未完成的 controller（退出時要能一併釋放）。
+  VideoPlayerController? _pendingController;
+
+  /// 換頁（相關影片／自動連播）進行中，避免重複觸發。
+  bool _navigatingAway = false;
+
+  /// 退出時改報的進度（-1 = 已看完）。只給自動連播換頁用。
+  int? _exitProgressOverride;
+
+  // Home 鍵（App 進背景）狀態
+  bool _appInBackground = false;
+  bool _resumeOnForeground = false;
+  bool _backgroundProgressReported = false;
+
+  static const int _maxInitRetries = 3;
+  static const Duration _initRetryDelay = Duration(milliseconds: 1500);
+
+  bool _isOpenStale(int gen) =>
+      !mounted || _playerReleased || gen != _openGeneration;
+
+  Future<void> _disposeQuietly(VideoPlayerController? controller) async {
+    if (controller == null) return;
+    try {
+      await controller.dispose();
+    } catch (e) {
+      AppLog.w('controller dispose failed: $e');
+    }
+  }
+
+  /// 釋放指定的 MPD；若它就是目前登記的那一份，欄位一併清掉。
+  void _dropMpd(String? url) {
+    if (url == null) return;
+    LocalServer.instance.release(url);
+    if (publishedMpdUrl == url) publishedMpdUrl = null;
+  }
+
+  /// 釋放目前的播放器（含尚未初始化完的）與已發布的 MPD。
+  /// 欄位先設為 null 再 dispose，畫面不會拿到已銷毀的 controller。
+  Future<void> _releaseCurrentPlayer() async {
+    final controller = videoController;
+    final pending = _pendingController;
+    final mpdUrl = publishedMpdUrl;
+    videoController = null;
+    _pendingController = null;
+    publishedMpdUrl = null;
+
+    if (pending != null) {
+      // 還沒初始化完的不等它，背景釋放即可
+      unawaited(_disposeQuietly(pending));
+    }
+    if (controller != null) {
+      controller.removeListener(_onPlayerStateChange);
+      unawaited(controller.pause().catchError((_) {}));
+      await _disposeQuietly(controller);
+    }
+    LocalServer.instance.release(mpdUrl);
+  }
+
+  /// 開流完成後開始播放；App 在背景時先不播，回到前景再播。
+  Future<void> _startPlayback(VideoPlayerController controller) async {
+    if (_appInBackground) {
+      _resumeOnForeground = true;
+      return;
+    }
+    await controller.play();
+  }
+
+  /// 編碼器回退列表:
+  /// 1. null = 使用者設定優先（自動則按硬體最優 AV1>HEVC>AVC）
+  /// 2. 失敗後按相容性降級: AVC > HEVC > AV1
+  List<VideoCodec?> _codecFallbackList() {
+    final userCodec = SettingsService.preferredCodec;
+    const codecRetryList = <VideoCodec?>[
+      null, // 首次：使用者設定（自動=智慧硬解）
+      VideoCodec.avc, // H.264 (相容性最好)
+      VideoCodec.hevc, // HEVC
+      VideoCodec.av1, // AV1
+    ];
+
+    // 去重（跳過和使用者設定相同的，因為首次已經用過）
+    final uniqueCodecs = <VideoCodec?>[];
+    final seen = <String>{};
+    for (final codec in codecRetryList) {
+      final key = codec?.name ?? 'user_setting';
+      if (codec != null && userCodec != VideoCodec.auto && codec == userCodec) {
+        continue;
+      }
+      if (seen.add(key)) {
+        uniqueCodecs.add(codec);
+      }
+    }
+    return uniqueCodecs;
+  }
+
+  /// 統一的開流函式：初次載入、切分集、切畫質都走這裡。
+  ///
+  /// 回傳 true = 已開好，videoController／currentQuality／currentCodec 已更新。
+  /// 回傳 false = 這次開流已過期（被新的開流取代，或已退出），資源已自行釋放。
+  /// 所有編碼器都失敗時丟出 [_OpenStreamException]。
+  ///
+  /// 舊播放器在「拿到可用的播放地址之後、建立新播放器之前」才釋放：
+  /// 新舊解碼器不會同時存在，而 API 取址失敗時舊播放器仍保留。
+  Future<bool> _openStream({
+    required int gen,
+    required int targetCid,
+    required int qn,
+    required int fallbackQuality,
+    bool vipUpgrade = false,
+    bool replaceQualities = true,
+  }) async {
+    String? lastError;
+
+    codecLoop:
+    for (final tryCodec in _codecFallbackList()) {
+      // 1. 先用指定畫質請求，拿到影片實際支援的畫質列表
+      var playInfo = await BilibiliApi.getVideoPlayUrl(
+        bvid: widget.video.bvid,
+        cid: targetCid,
+        qn: qn,
+        forceCodec: tryCodec,
+      );
+      if (_isOpenStale(gen)) return false;
+
+      // 2. 智慧升級 (僅初次載入、僅 VIP)：有更高畫質就改請求最高畫質
+      if (vipUpgrade &&
+          AuthService.isVip &&
+          playInfo != null &&
+          playInfo['error'] == null &&
+          playInfo['qualities'] != null) {
+        final supportedQns = (playInfo['qualities'] as List)
+            .map((e) => e['qn'] as int)
+            .toList();
+        if (supportedQns.isNotEmpty) {
+          final maxQn = supportedQns.reduce(
+            (curr, next) => curr > next ? curr : next,
+          );
+          final currentQn = playInfo['currentQuality'] as int? ?? 0;
+          if (maxQn > currentQn) {
+            AppLog.d(
+              '🎬 [SmartQuality] VIP detected. Upgrading from $currentQn to $maxQn',
+            );
+            final upgradePlayInfo = await BilibiliApi.getVideoPlayUrl(
+              bvid: widget.video.bvid,
+              cid: targetCid,
+              qn: maxQn, // 精確請求最高畫質
+              forceCodec: tryCodec,
+            );
+            if (_isOpenStale(gen)) return false;
+            // 升級請求成功才採用
+            if (upgradePlayInfo != null && upgradePlayInfo['error'] == null) {
+              playInfo = upgradePlayInfo;
+            }
+          }
+        }
+      }
+
+      if (playInfo == null) {
+        lastError = '解析播放地址失敗';
+        continue codecLoop;
+      }
+      if (playInfo['error'] != null) {
+        lastError = playInfo['error'].toString();
+        continue codecLoop;
+      }
+
+      // 3. 決定播放 URL。到這裡確定有地址可用，才釋放舊播放器。
+      String? playUrl;
+      String? mpdUrl;
+      if (playInfo['dashData'] != null) {
+        final mpdContent = await MpdGenerator.generate(playInfo['dashData']);
+        if (_isOpenStale(gen)) return false;
+        if (mpdContent != null) {
+          await _releaseCurrentPlayer();
+          if (_isOpenStale(gen)) return false;
+          mpdUrl = await LocalServer.instance.publish(mpdContent);
+          if (_isOpenStale(gen)) {
+            LocalServer.instance.release(mpdUrl);
+            return false;
+          }
+          publishedMpdUrl = mpdUrl;
+          playUrl = mpdUrl;
+        }
+      } else {
+        // 回退到直接 URL (mp4/flv)
+        playUrl = MpdGenerator.forceHttps(playInfo['url']);
+        if (playUrl != null) {
+          await _releaseCurrentPlayer();
+          if (_isOpenStale(gen)) return false;
+        }
+      }
+
+      if (playUrl == null) {
+        lastError = '找不到可用的安全（HTTPS）影片來源';
+        continue codecLoop;
+      }
+
+      // 4. 建立 VideoPlayerController (帶重試)
+      VideoPlayerController? ready;
+      Object? initError;
+      for (int attempt = 1; attempt <= _maxInitRetries; attempt++) {
+        final controller = VideoPlayerController.networkUrl(
+          Uri.parse(playUrl),
+          httpHeaders: kPlayerHttpHeaders,
+          viewType: VideoViewType.platformView,
+        );
+        _pendingController = controller;
+
+        try {
+          await controller.initialize();
+        } catch (e) {
+          initError = e;
+          if (identical(_pendingController, controller)) {
+            _pendingController = null;
+          }
+          await _disposeQuietly(controller);
+          if (_isOpenStale(gen)) {
+            _dropMpd(mpdUrl);
+            return false;
+          }
+          if (attempt < _maxInitRetries) {
+            AppLog.w('影片初始化失敗 (嘗試 $attempt/$_maxInitRetries): $e');
+            await Future.delayed(_initRetryDelay);
+            if (_isOpenStale(gen)) {
+              _dropMpd(mpdUrl);
+              return false;
+            }
+          }
+          continue;
+        }
+
+        if (_isOpenStale(gen)) {
+          // 初始化期間已退出或被新的開流取代：釋放剛建好的這一個
+          if (identical(_pendingController, controller)) {
+            _pendingController = null;
+          }
+          await _disposeQuietly(controller);
+          _dropMpd(mpdUrl);
+          return false;
+        }
+
+        _pendingController = null;
+        ready = controller;
+        break;
+      }
+
+      if (ready == null) {
+        // 這個編碼器重試用盡，換下一個
+        AppLog.w('Codec execution failed: $initError');
+        lastError = '播放器初始化失敗: $initError';
+        _dropMpd(mpdUrl);
+        continue codecLoop;
+      }
+
+      // 5. 成功：一次更新所有狀態
+      videoController = ready;
+      final newQualities = List<Map<String, dynamic>>.from(
+        playInfo['qualities'] ?? [],
+      );
+      if (replaceQualities || newQualities.isNotEmpty) {
+        qualities = newQualities;
+      }
+      currentQuality = playInfo['currentQuality'] ?? fallbackQuality;
+      currentCodec = playInfo['codec'] ?? '';
+      currentAudioUrl = playInfo['audioUrl'];
+      _setupPlayerListeners();
+      return true;
+    }
+
+    throw _OpenStreamException(lastError ?? '影片載入失敗');
+  }
+
+  String _openErrorText(Object e) => e is _OpenStreamException
+      ? e.message
+      : e.toString().replaceFirst('Exception: ', '');
+
   Future<void> initializePlayer() async {
+    if (!mounted || _playerReleased) return;
+    final gen = ++_openGeneration;
+    final bvid = widget.video.bvid;
+
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -62,50 +353,52 @@ mixin PlayerActionMixin on PlayerStateMixin {
     });
 
     try {
-      final videoInfo = await BilibiliApi.getVideoInfo(widget.video.bvid);
+      final videoInfo = await BilibiliApi.getVideoInfo(bvid);
+      if (_isOpenStale(gen)) return;
 
       // 🔥 預先獲取本地快取（在 setState 外部執行 async 操作）
-      final cachedRecord = await PlaybackProgressCache.getCachedRecord(
-        widget.video.bvid,
-      );
+      final cachedRecord = await PlaybackProgressCache.getCachedRecord(bvid);
+      if (_isOpenStale(gen)) return;
 
       if (videoInfo != null) {
-        if (mounted) {
-          setState(() {
-            fullVideoInfo = videoInfo; // 儲存完整影片資訊
-            episodes = videoInfo['pages'] ?? [];
+        setState(() {
+          fullVideoInfo = videoInfo; // 儲存完整影片資訊
+          episodes = videoInfo['pages'] ?? [];
 
-            // 優先檢查歷史記錄中的 cid
-            if (videoInfo['history'] != null &&
-                videoInfo['history']['cid'] != null) {
-              cid = videoInfo['history']['cid'];
-              AppLog.d('🎬 [Init] Using API history cid: $cid');
-            }
-
-            // 🔥 如果 API 沒有返回歷史記錄，檢查本地快取
-            if (cid == null && cachedRecord != null) {
-              cid = cachedRecord.cid;
-              AppLog.d('🎬 [Init] Using LOCAL CACHE cid: $cid');
-            }
-
-            cid ??= videoInfo['cid'];
-            aid = videoInfo['aid']; // 儲存 aid 用於操作 API
-          });
-          if (cid == null && episodes.isNotEmpty) {
-            cid = episodes[0]['cid'];
+          // 優先檢查歷史記錄中的 cid
+          if (videoInfo['history'] != null &&
+              videoInfo['history']['cid'] != null) {
+            cid = videoInfo['history']['cid'];
+            AppLog.d('🎬 [Init] Using API history cid: $cid');
           }
 
-          // 獲取線上人數（首次獲取 + 每60秒更新）
-          _fetchOnlineCount();
-          onlineCountTimer?.cancel();
-          onlineCountTimer = Timer.periodic(
-            const Duration(seconds: 60),
-            (_) => _fetchOnlineCount(),
-          );
+          // 🔥 如果 API 沒有返回歷史記錄，檢查本地快取
+          if (cid == null && cachedRecord != null) {
+            cid = cachedRecord.cid;
+            AppLog.d('🎬 [Init] Using LOCAL CACHE cid: $cid');
+          }
+
+          cid ??= videoInfo['cid'];
+          aid = videoInfo['aid']; // 儲存 aid 用於操作 API
+        });
+        if (cid == null && episodes.isNotEmpty) {
+          cid = episodes[0]['cid'];
         }
+
+        // 獲取線上人數（首次獲取 + 每60秒更新）
+        _fetchOnlineCount();
+        onlineCountTimer?.cancel();
+        onlineCountTimer = Timer.periodic(
+          const Duration(seconds: 60),
+          (_) => _fetchOnlineCount(),
+        );
       }
 
-      cid ??= await BilibiliApi.getVideoCid(widget.video.bvid);
+      if (cid == null) {
+        final fetchedCid = await BilibiliApi.getVideoCid(bvid);
+        if (_isOpenStale(gen)) return;
+        cid = fetchedCid;
+      }
 
       if (cid == null) {
         setState(() {
@@ -125,7 +418,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
       }
 
       // 非同步載入相關影片 (用於自動連播)
-      BilibiliApi.getRelatedVideos(widget.video.bvid).then((videos) {
+      BilibiliApi.getRelatedVideos(bvid).then((videos) {
         if (mounted) {
           relatedVideos = videos
               .map(
@@ -143,266 +436,114 @@ mixin PlayerActionMixin on PlayerStateMixin {
         }
       });
 
-      // 編碼器回退重試列表:
-      // 1. null = 使用者設定優先（自動則按硬體最優 AV1>HEVC>AVC）
-      // 2. 失敗後按相容性降級: AVC > HEVC > AV1
-      final userCodec = SettingsService.preferredCodec;
-      final codecRetryList = <VideoCodec?>[
-        null, // 首次：使用者設定（自動=智慧硬解）
-        VideoCodec.avc, // H.264 (相容性最好)
-        VideoCodec.hevc, // HEVC
-        VideoCodec.av1, // AV1
-      ];
+      final opened = await _openStream(
+        gen: gen,
+        targetCid: cid!,
+        qn: currentQuality,
+        fallbackQuality: 80,
+        vipUpgrade: true,
+      );
+      if (!opened) return;
+      final controller = videoController!;
 
-      // 去重（跳過和使用者設定相同的，因為首次已經用過）
-      final uniqueCodecs = <VideoCodec?>[];
-      final seen = <String>{};
-      for (final codec in codecRetryList) {
-        final key = codec?.name ?? 'user_setting';
-        if (codec != null &&
-            userCodec != VideoCodec.auto &&
-            codec == userCodec) {
-          continue;
+      // 初始化外掛
+      final plugins = PluginManager().getEnabledPlugins<PlayerPlugin>();
+      for (var plugin in plugins) {
+        plugin.onVideoLoad(bvid, cid!);
+      }
+
+      setState(() {
+        isLoading = false;
+      });
+
+      // 自動續播:
+      // 1. 如果 API 返回了歷史記錄，無條件使用歷史記錄的進度 (解決多端同步和本地列表過期問題)
+      // 2. 如果沒有 API 歷史，才使用本地列表傳進來的 progress
+      int historyProgress = 0;
+      if (videoInfo != null && videoInfo['history'] != null) {
+        final historyData = videoInfo['history'];
+        AppLog.d(
+          '🎬 [Resume] API History: cid=${historyData['cid']}, progress=${historyData['progress']}',
+        );
+        historyProgress = historyData['progress'] as int? ?? 0;
+        // 再次確認 CID 匹配 (一般都匹配，因為前面已經強行切換 CID 了)
+        final historyCid = historyData['cid'] as int?;
+        if (historyCid != null && historyCid != cid) {
+          // 如果歷史記錄的 CID 和當前 CID 不一致（理論上不該發生，防止萬一），不自動跳轉進度以防錯亂
+          AppLog.d(
+            '🎬 [Resume] CID mismatch: historyCid=$historyCid, cid=$cid - resetting progress',
+          );
+          historyProgress = 0;
         }
-        if (!seen.contains(key)) {
-          seen.add(key);
-          uniqueCodecs.add(codec);
+      } else {
+        AppLog.d('🎬 [Resume] No API history available');
+      }
+
+      // 2. 🔥 優先使用本地快取（比列表資料更新鮮）
+      if (historyProgress == 0 &&
+          cachedRecord != null &&
+          cachedRecord.cid == cid) {
+        AppLog.d(
+          '🎬 [Resume] Using LOCAL CACHE: cid=${cachedRecord.cid}, progress=${cachedRecord.progress}',
+        );
+        historyProgress = cachedRecord.progress;
+      }
+
+      // 3. 最後兜底：使用列表傳入的 progress（可能是舊資料）
+      if (historyProgress == 0 && widget.video.progress > 0) {
+        AppLog.d(
+          '🎬 [Resume] Using list progress (fallback): ${widget.video.progress}',
+        );
+        historyProgress = widget.video.progress;
+      }
+
+      if (historyProgress > 0) {
+        // 🔥 如果進度接近影片總時長（最後5秒內），說明影片已播完，從頭開始
+        final videoDuration = controller.value.duration.inSeconds;
+        if (videoDuration > 0 && historyProgress >= videoDuration - 5) {
+          AppLog.d(
+            '🎬 [Resume] Video was completed (progress $historyProgress >= duration $videoDuration - 5), starting from beginning',
+          );
+          // 不 seek，直接從頭開始播放
+        } else {
+          initialProgress = historyProgress;
+
+          final seekPos = Duration(seconds: historyProgress);
+          await controller.seekTo(seekPos);
+          if (_isOpenStale(gen)) return;
+          resetDanmakuIndex(seekPos);
+
+          final min = historyProgress ~/ 60;
+          final sec = historyProgress % 60;
+          Fluttertoast.showToast(
+            msg:
+                '從${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}繼續播放',
+            toastLength: Toast.LENGTH_SHORT,
+          );
         }
       }
 
-      String? lastError;
+      await _startPlayback(controller);
+      if (_isOpenStale(gen)) return;
+      startHideTimer();
 
-      // 嘗試每個編碼器
-      codecLoop:
-      for (final tryCodec in uniqueCodecs) {
-        // 1. 首次請求: 使用預設畫質(80)或當前設定畫質
-        // 這樣可以獲取到影片實際支援的 accept_quality 列表，而不是盲猜
-        var playInfo = await BilibiliApi.getVideoPlayUrl(
-          bvid: widget.video.bvid,
-          cid: cid!,
-          qn: currentQuality,
-          forceCodec: tryCodec,
-        );
-
-        // 2. 智慧升級 (僅針對 VIP)
-        // 如果是 VIP 且首次請求成功，檢查是否有更高畫質可用
-        if (AuthService.isVip &&
-            playInfo != null &&
-            playInfo['qualities'] != null) {
-          final qualities = playInfo['qualities'] as List;
-          if (qualities.isNotEmpty) {
-            // 獲取該影片支援的最高畫質
-            // qualities 是 List<Map<String, dynamic>>, 需提取 qn 並排序
-            final supportedQns = qualities.map((e) => e['qn'] as int).toList();
-            if (supportedQns.isNotEmpty) {
-              final maxQn = supportedQns.reduce(
-                (curr, next) => curr > next ? curr : next,
-              );
-              final currentQn = playInfo['currentQuality'] as int? ?? 0;
-
-              // 如果最高畫質 > 當前畫質 (且當前畫質只是預設的80，或者我們想強制升級)
-              // 注意: 有時候 maxQn 可能高達 127/126，而 currentQn 只有 80
-              if (maxQn > currentQn) {
-                AppLog.d(
-                  '🎬 [SmartQuality] VIP detected. Upgrading from $currentQn to $maxQn',
-                );
-
-                final upgradePlayInfo = await BilibiliApi.getVideoPlayUrl(
-                  bvid: widget.video.bvid,
-                  cid: cid!,
-                  qn: maxQn, // 精確請求最高畫質
-                  forceCodec: tryCodec,
-                );
-
-                // 如果升級請求成功，使用新資料
-                if (upgradePlayInfo != null) {
-                  playInfo = upgradePlayInfo;
-                }
-              }
-            }
-          }
-        }
-
-        if (playInfo == null) {
-          lastError = '解析播放地址失敗';
-          continue codecLoop;
-        }
-
-        // 檢查是否返回了錯誤資訊
-        if (playInfo['error'] != null) {
-          lastError = playInfo['error'];
-          continue codecLoop;
-        }
-
-        if (!mounted) return;
-        qualities = List<Map<String, dynamic>>.from(
-          playInfo['qualities'] ?? [],
-        );
-        currentQuality = playInfo['currentQuality'] ?? 80;
-        currentCodec = playInfo['codec'] ?? '';
-        currentAudioUrl = playInfo['audioUrl'];
-
-        String? playUrl;
-
-        // 如果有 DASH 資料，生成 MPD 並使用全域性伺服器
-        if (playInfo['dashData'] != null) {
-          final mpdContent = await MpdGenerator.generate(playInfo['dashData']);
-
-          playUrl = mpdContent == null
-
-              ? null
-
-              : await LocalServer.instance.publish(mpdContent);
-
-          publishedMpdUrl = playUrl;
-        } else {
-          // 回退到直接 URL (mp4/flv)
-          playUrl = MpdGenerator.forceHttps(playInfo['url']);
-        }
-
-        if (playUrl == null) {
-          lastError = '找不到可用的安全（HTTPS）影片來源';
-          continue codecLoop;
-        }
-
-        // 建立 VideoPlayerController (帶重試邏輯)
-        const maxRetries = 3;
-        const retryDelay = Duration(milliseconds: 1500);
-
-        for (int attempt = 1; attempt <= maxRetries; attempt++) {
-          try {
-            videoController = VideoPlayerController.networkUrl(
-              Uri.parse(playUrl),
-              httpHeaders: kPlayerHttpHeaders,
-              viewType: VideoViewType.platformView,
-            );
-
-            // 初始化
-            await videoController!.initialize();
-            break; // 成功，跳出迴圈
-          } catch (e) {
-            // 清理失敗的控制器
-            await videoController?.dispose();
-            videoController = null;
-
-            if (attempt < maxRetries) {
-              // 還有重試機會，等待後重試
-              AppLog.w('影片初始化失敗 (嘗試 $attempt/$maxRetries): $e');
-              await Future.delayed(retryDelay);
-            } else {
-              // 重試次數用盡，嘗試下一個編碼器
-              AppLog.w('Codec execution failed: $e');
-              lastError = '播放器初始化失敗: $e';
-              continue codecLoop;
-            }
-          }
-        }
-
-        if (!mounted) return;
-
-        // 監聽播放狀態變化
-        _setupPlayerListeners();
-
-        // 初始化外掛
-        final plugins = PluginManager().getEnabledPlugins<PlayerPlugin>();
-        for (var plugin in plugins) {
-          plugin.onVideoLoad(widget.video.bvid, cid!);
-        }
-
-        setState(() {
-          isLoading = false;
-        });
-
-        // 自動續播:
-        // 1. 如果 API 返回了歷史記錄，無條件使用歷史記錄的進度 (解決多端同步和本地列表過期問題)
-        // 2. 如果沒有 API 歷史，才使用本地列表傳進來的 progress
-        int historyProgress = 0;
-        if (videoInfo != null && videoInfo['history'] != null) {
-          final historyData = videoInfo['history'];
-          AppLog.d(
-            '🎬 [Resume] API History: cid=${historyData['cid']}, progress=${historyData['progress']}',
-          );
-          historyProgress = historyData['progress'] as int? ?? 0;
-          // 再次確認 CID 匹配 (一般都匹配，因為前面已經強行切換 CID 了)
-          final historyCid = historyData['cid'] as int?;
-          if (historyCid != null && historyCid != cid) {
-            // 如果歷史記錄的 CID 和當前 CID 不一致（理論上不該發生，防止萬一），不自動跳轉進度以防錯亂
-            AppLog.d(
-              '🎬 [Resume] CID mismatch: historyCid=$historyCid, cid=$cid - resetting progress',
-            );
-            historyProgress = 0;
-          }
-        } else {
-          AppLog.d('🎬 [Resume] No API history available');
-        }
-
-        // 2. 🔥 優先使用本地快取（比列表資料更新鮮）
-        if (historyProgress == 0 &&
-            cachedRecord != null &&
-            cachedRecord.cid == cid) {
-          AppLog.d(
-            '🎬 [Resume] Using LOCAL CACHE: cid=${cachedRecord.cid}, progress=${cachedRecord.progress}',
-          );
-          historyProgress = cachedRecord.progress;
-        }
-
-        // 3. 最後兜底：使用列表傳入的 progress（可能是舊資料）
-        if (historyProgress == 0 && widget.video.progress > 0) {
-          AppLog.d(
-            '🎬 [Resume] Using list progress (fallback): ${widget.video.progress}',
-          );
-          historyProgress = widget.video.progress;
-        }
-
-        if (historyProgress > 0) {
-          // 🔥 如果進度接近影片總時長（最後5秒內），說明影片已播完，從頭開始
-          final videoDuration = videoController!.value.duration.inSeconds;
-          if (videoDuration > 0 && historyProgress >= videoDuration - 5) {
-            AppLog.d(
-              '🎬 [Resume] Video was completed (progress $historyProgress >= duration $videoDuration - 5), starting from beginning',
-            );
-            // 不 seek，直接從頭開始播放
-          } else {
-            initialProgress = historyProgress;
-
-            final seekPos = Duration(seconds: historyProgress);
-            await videoController!.seekTo(seekPos);
-            resetDanmakuIndex(seekPos);
-
-            final min = historyProgress ~/ 60;
-            final sec = historyProgress % 60;
-            Fluttertoast.showToast(
-              msg:
-                  '從${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}繼續播放',
-              toastLength: Toast.LENGTH_SHORT,
-            );
-          }
-        }
-
-        await videoController!.play();
-        startHideTimer();
-
-        await loadDanmaku();
-        return; // 成功，退出
-      } // codecLoop 結束
-
-      // 所有編碼器都失敗了
-      throw Exception(lastError ?? '影片載入失敗');
+      await loadDanmaku();
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          errorMessage = e.toString().replaceFirst('Exception: ', '');
-          isLoading = false;
-        });
-      }
+      if (_isOpenStale(gen)) return;
+      setState(() {
+        errorMessage = _openErrorText(e);
+        isLoading = false;
+      });
     }
   }
 
   Future<void> loadDanmaku() async {
-    if (cid == null) return;
+    final requestCid = cid;
+    if (requestCid == null) return;
     try {
-      final danmaku = await BilibiliApi.getDanmaku(cid!);
-      if (!mounted) return;
+      final danmaku = await BilibiliApi.getDanmaku(requestCid);
+      // 已退出，或期間又切了分集：這份彈幕不要了
+      if (!mounted || _playerReleased || requestCid != cid) return;
       setState(() {
         danmakuList = danmaku;
         danmakuList.sort(
@@ -496,27 +637,37 @@ mixin PlayerActionMixin on PlayerStateMixin {
     videoController?.removeListener(_onPlayerStateChange);
   }
 
-  Future<void> disposePlayer() async {
-    // 退出前上報進度並儲存到本地快取
-    await reportPlaybackProgress();
+  /// 釋放播放器（退出、或換頁到另一部影片之前呼叫）。可重複呼叫，只會執行一次。
+  ///
+  /// 順序：先抄出 position／bvid／cid → 本地進度快取與網路心跳都丟背景
+  /// → 立刻 pause、dispose controller、release MPD。
+  /// 第一個 await 之前的部分都是同步執行，所以從 State.dispose() 呼叫時，
+  /// 解碼器的釋放不會被任何網路或磁碟動作擋住。
+  Future<void> disposePlayer() {
+    return _releaseFuture ??= _releasePlayerOnce();
+  }
 
-    // 🔥 儲存進度到本地快取（解決 B站 API history 欄位不可靠的問題）
-    if (cid != null && videoController != null) {
-      final currentPos = videoController!.value.position.inSeconds;
-      if (currentPos > 5) {
-        // 只有播放超過 5 秒才快取
-        await PlaybackProgressCache.saveProgress(
-          widget.video.bvid,
-          cid!,
-          currentPos,
-        );
-        AppLog.d(
-          '🎬 [Cache] Saved progress',
-        );
-      }
-    }
+  Future<void> _releasePlayerOnce() async {
+    _playerReleased = true;
+    _openGeneration++; // 讓進行中的開流全部失效
 
-    cancelPlayerListeners();
+    // 1. 先把需要的值抄出來
+    final controller = videoController;
+    final pending = _pendingController;
+    final mpdUrl = publishedMpdUrl;
+    final bvid = widget.video.bvid;
+    final exitCid = cid;
+    final initialized = controller != null && controller.value.isInitialized;
+    final positionSec = initialized
+        ? controller.value.position.inSeconds
+        : null;
+    final reportSec = _exitProgressOverride ?? positionSec;
+
+    // 2. 欄位清空、停掉計時器與監聽
+    videoController = null;
+    _pendingController = null;
+    publishedMpdUrl = null;
+    controller?.removeListener(_onPlayerStateChange);
     seekIndicatorTimer?.cancel();
     onlineCountTimer?.cancel(); // 取消線上人數定時器
     _clearSpritesFromMemory(); // 清理雪碧圖記憶體快取
@@ -527,10 +678,100 @@ mixin PlayerActionMixin on PlayerStateMixin {
       plugin.onVideoEnd();
     }
 
-    final releasedMpdUrl = publishedMpdUrl; // 快照：只釋放本流程發布的 MPD
-    await videoController?.dispose();
-    videoController = null;
-    LocalServer.instance.release(releasedMpdUrl);
+    // 3. 🔥 本地進度快取（解決 B站 API history 欄位不可靠的問題），不擋釋放
+    if (exitCid != null && positionSec != null && positionSec > 5) {
+      // 只有播放超過 5 秒才快取
+      unawaited(
+        PlaybackProgressCache.saveProgress(bvid, exitCid, positionSec)
+            .then((_) => AppLog.d('🎬 [Cache] Saved progress'))
+            .catchError((Object e) {
+              AppLog.w('Save progress cache failed: $e');
+            }),
+      );
+    }
+
+    // 4. 網路心跳：整個退出流程只報這一次，不等它，最多 5 秒
+    if (exitCid != null && initialized && reportSec != null) {
+      unawaited(
+        BilibiliApi.reportProgress(
+              bvid: bvid,
+              cid: exitCid,
+              progress: reportSec,
+            )
+            .timeout(const Duration(seconds: 5), onTimeout: () => false)
+            .catchError((Object _) => false),
+      );
+    }
+
+    // 5. 立刻暫停並釋放播放器與 MPD
+    if (pending != null) {
+      unawaited(_disposeQuietly(pending));
+    }
+    if (controller != null) {
+      unawaited(controller.pause().catchError((_) {}));
+      await _disposeQuietly(controller);
+    }
+    LocalServer.instance.release(mpdUrl);
+  }
+
+  /// 換到另一部影片（相關影片／UP 主影片／自動連播）。
+  /// 先暫停並釋放目前的播放器，等釋放完成才換頁，
+  /// 新舊兩個解碼器不會同時存在。
+  Future<void> replaceWithVideo(models.Video video) async {
+    if (_navigatingAway || !mounted) return;
+    _navigatingAway = true;
+    hideTimer?.cancel();
+    // 畫面先回到載入狀態，不再引用即將釋放的 controller
+    setState(() => isLoading = true);
+
+    await disposePlayer().timeout(const Duration(seconds: 2), onTimeout: () {});
+    if (!mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => PlayerScreen(video: video)),
+    );
+  }
+
+  /// App 生命週期（Home 鍵）：
+  /// 進背景時記下是否正在播放並暫停；回前景時，原本在播才恢復。
+  void handleAppLifecycle(AppLifecycleState state) {
+    if (_playerReleased) return;
+
+    if (state == AppLifecycleState.resumed) {
+      final shouldResume = _resumeOnForeground;
+      _appInBackground = false;
+      _resumeOnForeground = false;
+      _backgroundProgressReported = false;
+      final controller = videoController;
+      if (shouldResume &&
+          controller != null &&
+          controller.value.isInitialized) {
+        controller.play();
+        startHideTimer();
+      }
+      return;
+    }
+
+    // 進背景時上報一次進度 (inactive 與 paused 會連續出現，只報一次)
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      if (!_backgroundProgressReported) {
+        _backgroundProgressReported = true;
+        reportPlaybackProgress();
+      }
+    }
+
+    if (state == AppLifecycleState.paused && !_appInBackground) {
+      _appInBackground = true;
+      final controller = videoController;
+      if (controller != null &&
+          controller.value.isInitialized &&
+          controller.value.isPlaying) {
+        _resumeOnForeground = true;
+        controller.pause();
+      }
+      // 若此刻還在開流：_startPlayback 會改成等回到前景再播
+    }
   }
 
   /// 獲取線上觀看人數
@@ -632,44 +873,45 @@ mixin PlayerActionMixin on PlayerStateMixin {
         toastLength: Toast.LENGTH_SHORT,
         gravity: ToastGravity.TOP,
       );
-      // 導航到新影片
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => PlayerScreen(
-            video: models.Video(
-              bvid: nextVideo['bvid'] ?? '',
-              title: nextVideo['title'] ?? '',
-              pic: nextVideo['pic'] ?? '',
-              ownerName: nextVideo['owner']?['name'] ?? '',
-              ownerFace: nextVideo['owner']?['face'] ?? '',
-              duration: nextVideo['duration'] ?? 0,
-              pubdate: nextVideo['pubdate'] ?? 0,
-              view: nextVideo['stat']?['view'] ?? 0,
-            ),
-          ),
+      // 🔥 釋放時順便上報一次"已看完"（取代原本換頁後的那次上報）
+      _exitProgressOverride = -1;
+      // 先釋放目前的播放器，再導航到新影片
+      replaceWithVideo(
+        models.Video(
+          bvid: nextVideo['bvid'] ?? '',
+          title: nextVideo['title'] ?? '',
+          pic: nextVideo['pic'] ?? '',
+          ownerName: nextVideo['owner']?['name'] ?? '',
+          ownerFace: nextVideo['owner']?['face'] ?? '',
+          duration: nextVideo['duration'] ?? 0,
+          pubdate: nextVideo['pubdate'] ?? 0,
+          view: nextVideo['stat']?['view'] ?? 0,
         ),
       );
-    }
-
-    // 🔥 3. 無論是否有後續動作，都強制上報一次"已看完"
-    reportPlaybackProgress(overrideProgress: -1);
-  }
-
-  /// 上報播放進度 (暫停/退出時呼叫)
-  Future<void> reportPlaybackProgress({int? overrideProgress}) async {
-    if (videoController == null ||
-        cid == null ||
-        (overrideProgress == null && !videoController!.value.isInitialized)) {
       return;
     }
 
-    final progress =
-        overrideProgress ?? videoController!.value.position.inSeconds;
+    // 🔥 3. 沒有後續影片：強制上報一次"已看完"
+    reportPlaybackProgress(overrideProgress: -1);
+  }
 
-    // 上報到B站
+  /// 上報播放進度 (暫停／按 Home／播完時呼叫；退出時的上報在 disposePlayer)
+  Future<void> reportPlaybackProgress({int? overrideProgress}) async {
+    final controller = videoController;
+    final reportCid = cid;
+    if (_playerReleased ||
+        controller == null ||
+        reportCid == null ||
+        (overrideProgress == null && !controller.value.isInitialized)) {
+      return;
+    }
+
+    final progress = overrideProgress ?? controller.value.position.inSeconds;
+
+    // 上報到B站 (API 內含 5 秒 timeout，失敗只回傳 false)
     await BilibiliApi.reportProgress(
       bvid: widget.video.bvid,
-      cid: cid!,
+      cid: reportCid,
       progress: progress,
     );
   }
@@ -952,12 +1194,15 @@ mixin PlayerActionMixin on PlayerStateMixin {
   /// 載入影片快照(雪碧圖)資料
   Future<void> loadVideoshot() async {
     // 始終嘗試載入資料，以便在使用者啟用設定時能夠立即使用
+    final requestCid = cid;
     try {
       final data = await BilibiliApi.getVideoshot(
         bvid: widget.video.bvid,
-        cid: cid,
+        cid: requestCid,
       );
-      if (mounted && data != null) {
+      // 已退出，或期間又切了分集：不要再把雪碧圖放進記憶體
+      if (!mounted || _playerReleased || requestCid != cid) return;
+      if (data != null) {
         setState(() => videoshotData = data);
         precachedSpriteIndex = -1;
         // 預快取第一張雪碧圖到 GPU
@@ -1121,7 +1366,8 @@ mixin PlayerActionMixin on PlayerStateMixin {
   }
 
   Future<void> switchEpisode(int newCid) async {
-    if (newCid == cid) return;
+    if (newCid == cid || !mounted || _playerReleased) return;
+    final gen = ++_openGeneration;
 
     setState(() {
       cid = newCid;
@@ -1133,82 +1379,44 @@ mixin PlayerActionMixin on PlayerStateMixin {
       hasHandledVideoComplete = false; // 重置播放完成標誌，確保下一集播完後能繼續觸發自動播放
     });
 
-    // 清理舊播放器
-    cancelPlayerListeners();
-    final releasedMpdUrl = publishedMpdUrl; // 快照：只釋放本流程發布的 MPD
-    await videoController?.dispose();
-    videoController = null;
-    videoController = null;
-    LocalServer.instance.release(releasedMpdUrl);
+    // 清理舊播放器 (欄位會先設為 null)
+    await _releaseCurrentPlayer();
+    if (_isOpenStale(gen)) return;
 
     try {
-      final playInfo = await BilibiliApi.getVideoPlayUrl(
-        bvid: widget.video.bvid,
-        cid: cid!,
+      final opened = await _openStream(
+        gen: gen,
+        targetCid: newCid,
         qn: currentQuality,
+        fallbackQuality: 80,
       );
+      if (!opened) return;
+      final controller = videoController!;
 
-      if (playInfo != null) {
-        if (!mounted) return;
-        currentQuality = playInfo['currentQuality'] ?? 80;
-        currentAudioUrl = playInfo['audioUrl'];
-        qualities = List<Map<String, dynamic>>.from(
-          playInfo['qualities'] ?? [],
-        );
+      await _startPlayback(controller);
+      if (_isOpenStale(gen)) return;
 
-        String? playUrl;
+      // 恢復倍速
+      controller.setPlaybackSpeed(playbackSpeed);
 
-        if (playInfo['dashData'] != null) {
-          final mpdContent = await MpdGenerator.generate(playInfo['dashData']);
+      setState(() => isLoading = false);
 
-          playUrl = mpdContent == null
+      startHideTimer();
+      await loadDanmaku();
+      if (_isOpenStale(gen)) return;
 
-              ? null
+      // 🔥 重新載入當前 P 的雪碧圖資料
+      _clearSpritesFromMemory();
+      loadVideoshot();
 
-              : await LocalServer.instance.publish(mpdContent);
-
-          publishedMpdUrl = playUrl;
-        } else {
-          playUrl = MpdGenerator.forceHttps(playInfo['url']);
-        }
-        if (playUrl == null) throw Exception('找不到可用的安全（HTTPS）影片來源');
-
-        // 建立新播放器
-        videoController = VideoPlayerController.networkUrl(
-          Uri.parse(playUrl),
-          httpHeaders: kPlayerHttpHeaders,
-          viewType: VideoViewType.platformView,
-        );
-
-        await videoController!.initialize();
-
-        _setupPlayerListeners();
-        await videoController!.play();
-
-        setState(() => isLoading = false);
-
-        startHideTimer();
-        await loadDanmaku();
-
-        // 🔥 重新載入當前 P 的雪碧圖資料
-        _clearSpritesFromMemory();
-        loadVideoshot();
-
-        final idx = episodes.indexWhere((e) => e['cid'] == cid);
-        if (idx != -1) setState(() => focusedEpisodeIndex = idx);
-
-        // 恢復倍速
-        videoController?.setPlaybackSpeed(playbackSpeed);
-      } else {
-        throw Exception('獲取播放地址失敗');
-      }
+      final idx = episodes.indexWhere((e) => e['cid'] == cid);
+      if (idx != -1) setState(() => focusedEpisodeIndex = idx);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          errorMessage = '切換失敗: $e';
-          isLoading = false;
-        });
-      }
+      if (_isOpenStale(gen)) return;
+      setState(() {
+        errorMessage = '切換失敗: ${_openErrorText(e)}';
+        isLoading = false;
+      });
     }
   }
 
@@ -1246,74 +1454,51 @@ mixin PlayerActionMixin on PlayerStateMixin {
   }
 
   Future<void> switchQuality(int qn) async {
+    final targetCid = cid;
+    if (targetCid == null || !mounted || _playerReleased) return;
+    final gen = ++_openGeneration;
+
     final position = videoController?.value.position ?? Duration.zero;
 
     setState(() => isLoading = true);
 
     try {
-      final playInfo = await BilibiliApi.getVideoPlayUrl(
-        bvid: widget.video.bvid,
-        cid: cid!,
+      // 舊播放器由 _openStream 在拿到新地址後釋放 (並把欄位設為 null)
+      final opened = await _openStream(
+        gen: gen,
+        targetCid: targetCid,
         qn: qn,
+        fallbackQuality: qn,
+        replaceQualities: false,
       );
+      if (!opened) return;
+      final controller = videoController!;
 
-      if (playInfo == null) {
-        Fluttertoast.showToast(msg: '切換畫質失敗');
-        setState(() => isLoading = false);
-        return;
-      }
-
-      // 清理舊播放器
-      cancelPlayerListeners();
-      final releasedMpdUrl = publishedMpdUrl; // 快照：只釋放本流程發布的 MPD
-      await videoController?.dispose();
-      LocalServer.instance.release(releasedMpdUrl);
-
-      currentQuality = playInfo['currentQuality'] ?? qn;
-      currentAudioUrl = playInfo['audioUrl'];
-
-      String? playUrl;
-
-      if (playInfo['dashData'] != null) {
-        final mpdContent = await MpdGenerator.generate(playInfo['dashData']);
-
-        playUrl = mpdContent == null
-
-            ? null
-
-            : await LocalServer.instance.publish(mpdContent);
-
-        publishedMpdUrl = playUrl;
-      } else {
-        playUrl = MpdGenerator.forceHttps(playInfo['url']);
-      }
-      if (playUrl == null) throw Exception('找不到可用的安全（HTTPS）影片來源');
-
-      // 建立新播放器
-      videoController = VideoPlayerController.networkUrl(
-        Uri.parse(playUrl),
-        httpHeaders: kPlayerHttpHeaders,
-        viewType: VideoViewType.platformView,
-      );
-
-      await videoController!.initialize();
-      await videoController!.seekTo(position);
+      await controller.seekTo(position);
+      if (_isOpenStale(gen)) return;
       resetDanmakuIndex(position);
 
-      _setupPlayerListeners();
-      await videoController!.play();
+      await _startPlayback(controller);
+      if (_isOpenStale(gen)) return;
 
       // 恢復倍速
-      videoController?.setPlaybackSpeed(playbackSpeed);
+      controller.setPlaybackSpeed(playbackSpeed);
 
       setState(() => isLoading = false);
 
       Fluttertoast.showToast(msg: '已切換到 $currentQualityDesc');
     } catch (e) {
-      setState(() {
-        errorMessage = '切換失敗: $e';
-        isLoading = false;
-      });
+      if (_isOpenStale(gen)) return;
+      if (videoController != null) {
+        // 取址階段就失敗：原本的播放器還在，維持原畫質繼續播
+        Fluttertoast.showToast(msg: '切換畫質失敗');
+        setState(() => isLoading = false);
+      } else {
+        setState(() {
+          errorMessage = '切換失敗: ${_openErrorText(e)}';
+          isLoading = false;
+        });
+      }
     }
   }
 
@@ -1339,4 +1524,13 @@ mixin PlayerActionMixin on PlayerStateMixin {
       },
     );
   }
+}
+
+/// 開流失敗（所有編碼器都試過）
+class _OpenStreamException implements Exception {
+  final String message;
+  const _OpenStreamException(this.message);
+
+  @override
+  String toString() => message;
 }

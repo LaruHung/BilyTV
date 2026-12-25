@@ -39,8 +39,22 @@ class LivePlayerScreen extends StatefulWidget {
 class _LivePlayerScreenState extends State<LivePlayerScreen>
     with WidgetsBindingObserver {
   VideoPlayerController? _controller;
+
+  /// 已建立但 initialize 尚未完成的 controller（離開時要能一併釋放）
+  VideoPlayerController? _pendingController;
+
+  /// 開流世代：每次開流 +1，舊流程在每個 await 之後比對，過期就收手
+  int _playerGeneration = 0;
+
   final LiveSocketService _socketService = LiveSocketService();
+
+  /// 彈幕訊息訂閱：整個畫面只訂閱一次，dispose 時取消
+  StreamSubscription<Map<String, dynamic>>? _danmakuSubscription;
   DanmakuController? _danmakuController;
+
+  // Home 鍵（App 進背景）狀態
+  bool _appInBackground = false;
+  bool _resumeOnForeground = false;
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -97,13 +111,17 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       _onlineCount = initialOnline.toString();
     }
 
+    // 彈幕訊息只在這裡訂閱一次；切畫質／切線路／重連都不會再訂閱
+    _listenDanmaku();
+
     _loadSettings().then((_) {
-      _initializePlayer();
+      if (mounted) _initializePlayer();
     });
   }
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _danmakuEnabled = prefs.getBool('danmaku_enabled') ?? true;
       _danmakuOpacity = prefs.getDouble('danmaku_opacity') ?? 0.6;
@@ -152,33 +170,91 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
     WakelockPlus.disable();
     WidgetsBinding.instance.removeObserver(this);
     // _danmakuController is disposed by its widget usually, or doesn't need disposal
+    _playerGeneration++; // 讓進行中的開流全部失效
+    _danmakuSubscription?.cancel();
+    _danmakuSubscription = null;
     _socketService.dispose();
     _hideTimer?.cancel();
     _popularityTimer?.cancel();
-    _controller?.dispose();
+    final controller = _controller;
+    final pending = _pendingController;
+    _controller = null;
+    _pendingController = null;
+    controller?.pause();
+    controller?.dispose();
+    pending?.dispose();
     super.dispose();
   }
 
+  /// Home 鍵行為（與影片一致）：
+  /// 進背景時記下是否正在播放並暫停；回前景時，原本在播才恢復。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
-      _controller?.pause();
+      if (_appInBackground) return;
+      _appInBackground = true;
+      final controller = _controller;
+      if (controller != null &&
+          controller.value.isInitialized &&
+          controller.value.isPlaying) {
+        _resumeOnForeground = true;
+        controller.pause();
+      }
+      // 若此刻還在開流：_startPlayback 會改成等回到前景再播
     } else if (state == AppLifecycleState.resumed) {
-      _controller?.play();
+      final shouldResume = _resumeOnForeground;
+      _appInBackground = false;
+      _resumeOnForeground = false;
+      final controller = _controller;
+      if (shouldResume &&
+          controller != null &&
+          controller.value.isInitialized) {
+        controller.play();
+      }
     }
   }
 
+  bool _isPlayerStale(int gen) => !mounted || gen != _playerGeneration;
+
+  void _disposePendingController() {
+    final pending = _pendingController;
+    _pendingController = null;
+    pending?.dispose();
+  }
+
+  /// 開流完成後開始播放；App 在背景時先不播，回到前景再播。
+  Future<void> _startPlayback(VideoPlayerController controller) async {
+    if (_appInBackground) {
+      _resumeOnForeground = true;
+      return;
+    }
+    await controller.play();
+  }
+
   Future<void> _initializePlayer({int? qn, int? lineIndex}) async {
+    if (!mounted) return;
+    final gen = ++_playerGeneration;
+    // 上一次開流若還沒初始化完，直接釋放它（正在播放的 _controller 不動）
+    _disposePendingController();
+
+    // 失敗時要能還原畫質／線路標示
+    final prevQuality = _currentQuality;
+    final prevQualityDesc = _currentQualityDesc;
+    final prevLineIndex = _currentLineIndex;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
+
+    VideoPlayerController? newController;
 
     try {
       // 0. Resolve Real Room ID (only once)
       Map<String, dynamic>? roomInfo;
       if (_realRoomId == widget.roomId) {
         roomInfo = await LiveApi.getRoomInfo(widget.roomId);
+        if (_isPlayerStale(gen)) return;
         if (roomInfo != null && roomInfo['room_id'] != null) {
           _realRoomId = roomInfo['room_id'];
         }
@@ -189,6 +265,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         _realRoomId,
         qn: qn ?? _currentQuality,
       );
+      if (_isPlayerStale(gen)) return;
       if (playInfo == null) {
         throw Exception('獲取直播地址失敗');
       }
@@ -311,9 +388,6 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         'LivePlayer: Matched Desc: $_currentQualityDesc (Target: $_currentQuality)',
       );
 
-      _currentQualityDesc = q['desc'] ?? '未知';
-      AppLog.d('LivePlayer: Matched Desc: $_currentQualityDesc');
-
       // 3. Get Anchor Info & Relationship
       if (_anchorUid == 0 && roomInfo != null) {
         _anchorUid = roomInfo['uid'] ?? 0;
@@ -334,13 +408,15 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       }
 
       // 4. 初始化播放器
-      final oldController = _controller;
+      // 維持「新的初始化好了才釋放舊的」：新的先放在 _pendingController，
+      // 初始化成功才換上 _controller，失敗時原本的畫面還在。
+      final safeUrl = MpdGenerator.forceHttps(url);
+      if (safeUrl == null) {
+        throw Exception('找不到可用的安全（HTTPS）直播來源');
+      }
 
-      _controller = VideoPlayerController.networkUrl(
-        Uri.parse(
-          MpdGenerator.forceHttps(url) ??
-              (throw Exception('找不到可用的安全（HTTPS）直播來源')),
-        ),
+      final controller = VideoPlayerController.networkUrl(
+        Uri.parse(safeUrl),
         httpHeaders: {
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
@@ -349,9 +425,32 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         viewType: VideoViewType.platformView,
       );
 
-      await _controller!.initialize();
+      newController = controller;
+      _pendingController = controller;
+
+      await controller.initialize();
+
+      if (_isPlayerStale(gen)) {
+        // 初始化期間已離開，或又切了一次：釋放剛建好的這一個
+        if (identical(_pendingController, controller)) {
+          _pendingController = null;
+        }
+        controller.dispose();
+        return;
+      }
+
+      // 新的好了：換上去，再釋放舊的
+      final oldController = _controller;
+      _pendingController = null;
+      _controller = controller;
       oldController?.dispose();
-      await _controller!.play();
+
+      try {
+        await _startPlayback(controller);
+      } catch (e) {
+        AppLog.w('LivePlayer: play failed: $e');
+      }
+      if (_isPlayerStale(gen)) return;
 
       setState(() {
         _isLoading = false;
@@ -362,17 +461,36 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       }
 
       // 3. 連線彈幕 (Use Real ID)
-      if (!_socketService.isConnected) {
-        _connectDanmaku();
+      // 只有「從未連線」或「重連 5 次後已放棄」時才需要再連；訂閱不重複
+      if (!_socketService.isActive) {
+        AppLog.d('Connecting Danmaku to RoomID: $_realRoomId');
+        _socketService.connect(_realRoomId);
       }
 
       // 4. Start API polling for popularity (fallback for socket)
       _startPopularityTimer();
-
-      // 4. Start API polling for popularity (fallback for socket)
-      _startPopularityTimer();
     } catch (e) {
-      if (mounted) {
+      // 沒換上去的新 controller 要釋放
+      final failed = newController;
+      if (failed != null && !identical(_controller, failed)) {
+        if (identical(_pendingController, failed)) {
+          _pendingController = null;
+        }
+        failed.dispose();
+      }
+      if (_isPlayerStale(gen)) return;
+
+      final current = _controller;
+      if (current != null && current.value.isInitialized) {
+        // 切畫質／切線路／重新整理失敗：保留原本的直播畫面
+        setState(() {
+          _isLoading = false;
+          _currentQuality = prevQuality;
+          _currentQualityDesc = prevQualityDesc;
+          _currentLineIndex = prevLineIndex < _lines.length ? prevLineIndex : 0;
+        });
+        Fluttertoast.showToast(msg: '切換失敗，維持原本的直播畫面');
+      } else {
         setState(() {
           _isLoading = false;
           _errorMessage = e.toString();
@@ -381,10 +499,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
     }
   }
 
-  void _connectDanmaku() {
-    AppLog.d('Connecting Danmaku to RoomID: $_realRoomId');
-    _socketService.connect(_realRoomId);
-    _socketService.messageStream.listen(
+  /// 訂閱彈幕訊息。只在 initState 呼叫一次。
+  void _listenDanmaku() {
+    _danmakuSubscription?.cancel();
+    _danmakuSubscription = _socketService.messageStream.listen(
       (msg) {
         if (!mounted) return;
 
@@ -794,13 +912,18 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
             children: [
               // Video Player
               Center(
-                child: _isLoading
+                // 載入中、或沒有可用的播放器（例如第一次載入就失敗）時不建立影片畫面
+                child:
+                    (_isLoading ||
+                        _controller == null ||
+                        !_controller!.value.isInitialized)
                     ? Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const CircularProgressIndicator(
-                            color: Color(0xFFfb7299),
-                          ),
+                          if (_isLoading || _errorMessage == null)
+                            const CircularProgressIndicator(
+                              color: Color(0xFFfb7299),
+                            ),
                           if (_errorMessage != null) ...[
                             const SizedBox(height: 20),
                             Text(

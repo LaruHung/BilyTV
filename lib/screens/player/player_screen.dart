@@ -50,11 +50,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    // 應用進入後臺時上報進度 (包括按主頁鍵)
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      reportPlaybackProgress();
-    }
+    // 按主頁鍵進背景：上報進度、記下是否正在播放並暫停；
+    // 回到前景：原本在播才恢復 (邏輯在 PlayerActionMixin)
+    handleAppLifecycle(state);
   }
 
   @override
@@ -64,10 +62,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     WidgetsBinding.instance.removeObserver(this);
     hideTimer?.cancel();
     progressReportTimer?.cancel();
-    // 退出時上報進度
-    reportPlaybackProgress();
 
-    // 透過 mixin 方法銷燬播放器
+    // 透過 mixin 方法銷燬播放器：
+    // 內部會先抄出進度、立刻釋放解碼器，進度只上報一次且不擋釋放
     disposePlayer();
     super.dispose();
   }
@@ -295,14 +292,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   upName: widget.video.ownerName,
                   upFace: widget.video.ownerFace,
                   upMid: widget.video.ownerMid,
-                  onVideoSelect: (video) {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => PlayerScreen(video: video),
-                      ),
-                    );
-                  },
+                  // 先釋放目前的播放器再換頁 (新舊解碼器不並存)
+                  onVideoSelect: replaceWithVideo,
                   onClose: () {
                     setState(() {
                       showUpPanel = false;
@@ -316,14 +307,8 @@ class _PlayerScreenState extends State<PlayerScreen>
               if (showRelatedPanel)
                 RelatedPanel(
                   bvid: widget.video.bvid,
-                  onVideoSelect: (video) {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => PlayerScreen(video: video),
-                      ),
-                    );
-                  },
+                  // 先釋放目前的播放器再換頁 (新舊解碼器不並存)
+                  onVideoSelect: replaceWithVideo,
                   onClose: () {
                     setState(() {
                       showRelatedPanel = false;
@@ -479,7 +464,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _executeSkip(SkipActionShowButton action) {
-    videoController!.seekTo(Duration(milliseconds: action.skipToMs));
+    videoController?.seekTo(Duration(milliseconds: action.skipToMs));
     resetDanmakuIndex(Duration(milliseconds: action.skipToMs));
     setState(() {
       currentSkipAction = null;
