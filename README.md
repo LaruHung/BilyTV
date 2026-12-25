@@ -1,142 +1,124 @@
-> **BilyTV —— BiliTV 安全強化修改版**
-> 本專案修改自 [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV)（MIT License，原作者版權聲明見 `LICENSE`）。
-> 主要修改：程式啟動輕量化、針對低階硬體優化（延遲載入、記憶體與快取上限、播放器即時釋放）；播放器不再把登入 Cookie 送往 CDN、移除區網管理 API、移除空降助手、登入狀態改用 Keystore 加密儲存、禁止外部明文連線、自有簽章、介面改繁體中文、簡約品牌圖（Poppins 字型，SIL OFL）、只發 armeabi-v7a。
-> App 內更新已改寫：只接受以實體 Security Key 簽章的版本說明檔，並核對 APK 的 SHA-256、套件名稱、版本號與簽章憑證，詳見 [docs/RELEASING.md](docs/RELEASING.md)。下載請到本專案的 Releases。
-> 本修改版與原作者及 bilibili 官方無關。
+# BilyTV 📺
 
-## 原生 Android TV 版本（繁体中文支持）
+專為 Android TV 設計的 bilibili 第三方用戶端，修改自 [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV)。
+A third-party bilibili client for Android TV, forked from [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV).
 
-后续会专注于优化原生版
+重點是安全強化、啟動輕量化，以及在低階電視盒上也能順暢使用。
+It focuses on security hardening, a lightweight startup, and smooth performance on low-end TV devices.
 
-[BiliTVNative](https://github.com/Hyper-Beast/BiliTVNative)
+**⬇️ 下載最新版：[Releases](https://github.com/LaruHung/BilyTV/releases/latest)**
+**⬇️ Download the latest version: [Releases](https://github.com/LaruHung/BilyTV/releases/latest)**
 
+### 📸 截圖
+### 📸 Screenshots
 
-原生版截图
-<img width="2048" height="1104" alt="image" src="https://github.com/user-attachments/assets/9d57c6c7-d1ed-4960-b86b-de475949f88b" />
+> 以下截圖取自原專案，介面為簡體中文、側欄分頁較少；BilyTV 的版面相同，但介面文字為繁體中文、圖示也不同。
+> These screenshots are from the original project and show its Simplified Chinese interface with fewer sidebar tabs. BilyTV has the same layout, but its interface is in Traditional Chinese and uses a different icon.
 
+<img width="1193" height="666" alt="首頁 Home" src="https://github.com/user-attachments/assets/7d779704-6709-49a3-957a-4253403bd71e" />
+<img width="1203" height="668" alt="畫面 Screen" src="https://github.com/user-attachments/assets/b6784e77-96c5-40da-b567-9e8c6574b704" />
+<img width="1069" height="569" alt="畫面 Screen" src="https://github.com/user-attachments/assets/209de939-bc94-4dc3-a8fd-1d9c57c4378d" />
+<img width="1080" height="558" alt="畫面 Screen" src="https://github.com/user-attachments/assets/aeb84e09-7388-4ab6-b9be-b0da0340ddde" />
 
+---
 
+## ✨ 與原版的差別
+## ✨ What's different from the original
 
+- **啟動輕量化**：分頁第一次開啟時才載入，開機只做必要的初始化。
+  **Lightweight startup**: tabs load only when first opened, and startup runs only the essential initialization.
+- **低階硬體優化**：圖片記憶體與快取設有上限，離開影片時立即釋放播放器，修正多處記憶體洩漏。
+  **Optimized for low-end hardware**: capped image memory and cache, the player is released immediately when you leave a video, and several memory leaks are fixed.
+- **簽章驗證的 App 內更新**：只接受以實體安全金鑰簽章的更新資訊，安裝前再核對檔案雜湊、套件名稱、版本號與 APK 簽章。
+  **Signature-verified in-app updates**: only update information signed with a hardware security key is accepted, and the file hash, package name, version and APK signature are checked before installing.
+- **安全強化**：播放器不會把登入 Cookie 送到 CDN，移除區域網路管理介面，登入資料以 Android Keystore 加密保存。
+  **Security hardening**: the player never sends your login cookie to CDNs, the LAN management interface is removed, and login data is encrypted with the Android Keystore.
+- **繁體中文介面**，並移除第三方的空降助手（SponsorBlock）服務。
+  **Traditional Chinese interface**, with the third-party SponsorBlock service removed.
 
+## 🎬 功能
+## 🎬 Features
 
-# BiliTV 📺
+- 首頁推薦、熱門與分區瀏覽，可自訂分區順序。
+  Home recommendations, trending and category browsing, with customizable category order.
+- 動態、觀看歷史、我的收藏、直播。
+  Following feed, watch history, favorites and live streams.
+- 搜尋，並保留搜尋紀錄。
+  Search with search history.
+- 手機掃描 QR Code 登入。
+  Sign in by scanning a QR code with your phone.
+- H.264／H.265／AV1 硬體解碼，可指定偏好的解碼器。
+  H.264 / H.265 / AV1 hardware decoding, with a selectable preferred codec.
+- 4K／1080P+／1080P／720P 等多種畫質切換。
+  Multiple quality options such as 4K / 1080P+ / 1080P / 720P.
+- 即時彈幕，可調整透明度、字體大小與顯示區域，並可依關鍵字遮蔽。
+  Live danmaku (bullet comments) with adjustable opacity, font size and display area, plus keyword blocking.
+- 播放進度記憶、自動連播、快轉預覽。
+  Resume playback, autoplay next and seek preview.
+- 影片過濾：依關鍵字或 UP 主遮蔽不想看的影片。
+  Video filter: hide videos by keyword or uploader.
+- 完整支援遙控器操作。
+  Full remote-control navigation.
 
-一款专为 Android TV 设计的第三方哔哩哔哩客户端，使用 Flutter 开发。从图标到开屏动画到全部代码100%由AI开发，本人只负责提出需求和测试，测试设备有限，仅测试了索尼电视（armv7,安卓9）和redmi G Pro 27U（armv8,澎湃OS2）显示器，理论支持的最低安卓版本为安卓5，其他设备请自行测试。
+## 📦 安裝
+## 📦 Installation
 
-更新功能是我自己内测使用，开源版本未实装
+**系統需求**：Android TV／Google TV，32 位元 ARM（armeabi-v7a）。多數電視與電視盒都支援。
+**Requirements**: Android TV / Google TV with 32-bit ARM (armeabi-v7a) support, which most TVs and TV boxes have.
 
-## ✨ 功能特色
+1. 到 [Releases](https://github.com/LaruHung/BilyTV/releases/latest) 下載 `BilyTV-版本.apk`。
+   Download `BilyTV-<version>.apk` from [Releases](https://github.com/LaruHung/BilyTV/releases/latest).
+2. 用隨身碟、檔案管理 App 或 adb 安裝到電視上：`adb install BilyTV-<版本>.apk`。
+   Install it on your TV with a USB drive, a file manager app, or adb: `adb install BilyTV-<version>.apk`.
+3. 開啟 BilyTV，到「我的」分頁用 bilibili 手機 App 掃碼登入。
+   Open BilyTV and sign in from the "我的" (Me) tab by scanning the QR code with the bilibili mobile app.
 
+## 🔄 更新與安全
+## 🔄 Updates and security
 
-### 截图展示
-<img width="189" height="139" alt="image" src="https://github.com/user-attachments/assets/52b04c2a-85b6-4e35-bc3b-10e6bd588a4e" />
-<img width="1193" height="666" alt="image" src="https://github.com/user-attachments/assets/7d779704-6709-49a3-957a-4253403bd71e" />
-<img width="1203" height="668" alt="image" src="https://github.com/user-attachments/assets/b6784e77-96c5-40da-b567-9e8c6574b704" />
-<img width="1069" height="569" alt="image" src="https://github.com/user-attachments/assets/209de939-bc94-4dc3-a8fd-1d9c57c4378d" />
-<img width="1080" height="558" alt="image" src="https://github.com/user-attachments/assets/aeb84e09-7388-4ab6-b9be-b0da0340ddde" />
+- BilyTV 每天最多自動檢查一次新版，也可以在「設定 → 關於」手動檢查。
+  BilyTV checks for a new version at most once a day; you can also check manually in Settings → About.
+- 第一次更新前，電視會要求允許 BilyTV「安裝不明來源的應用程式」。
+  Before the first update, your TV will ask you to allow BilyTV to install apps from unknown sources.
+- 每個版本的更新資訊都以實體安全金鑰簽章，release tag 也有簽章，GitHub 會顯示「Verified」。
+  Each release's update information is signed with a hardware security key, and release tags are signed too, so GitHub shows them as "Verified".
+- 任何一項驗證不通過，App 都會拒絕安裝。更新驗證方式詳見 [docs/RELEASING.md](docs/RELEASING.md)。
+  If any check fails, the app refuses to install the update. See [docs/RELEASING.md](docs/RELEASING.md) for how updates are verified.
 
+## ✅ 已測試裝置
+## ✅ Tested devices
 
+- Android TV／Google TV（Android 9–14）
+  Android TV / Google TV (Android 9–14)
 
-
-
-
-### 🎬 视频播放
-- **多编解码器支持** - H.264 / H.265 / AV1 硬件解码，自动选择最优编码
-- **DASH 视频流** - 高质量视频 + 独立音轨播放
-- **多画质切换** - 支持 4K/1080P+/1080P/720P/480P 等多种画质
-- **实时弹幕** - 完整弹幕体验，支持开关、透明度、字体大小、显示区域调节
-- **弹幕倍速同步** - 弹幕飞行速度随播放倍速自动调整
-- **播放进度记忆** - 自动保存播放进度，下次打开自动续播
-- **自动连播** - 支持多P视频自动播放下一集，播完自动播放推荐
-- **快进预览** - 拖动进度条时实时预览画面（雪碧图预览）
-- **多P雪碧图支持** - 切换分P时自动加载对应预览图
-
-### 📱 用户功能
-- **二维码登录** - 使用手机扫码快速登录
-- **动态页面** - 查看关注UP主的最新动态
-- **观看历史** - 自动记录并同步云端历史，显示"已看完"状态
-- **搜索功能** - 支持关键词搜索，保存搜索历史（最多10条）
-- **推荐视频** - 首页展示个性化推荐内容
-- **分区浏览** - 动画、游戏、音乐、科技等多分区内容
-- **分区管理** - 自定义首页分区顺序和启用状态
-
-### 🎮 TV 遥控器优化
-- **完整遥控器支持** - 方向键导航、确认键选择、返回键退出
-- **焦点系统** - 清晰的焦点高亮，便于遥控器操作
-- **快速切换** - 侧边栏一键切换首页/动态/搜索/历史/用户
-- **播放器快捷键** - 左右快进快退、上下调节音量、确认暂停
-
-### 🔌 插件系统
-- **空降助手** - 基于 SponsorBlock 数据库自动跳过广告、赞助、片头片尾
-- **视频过滤** - 按关键词/UP主屏蔽不想看的视频，过滤低质量内容
-- **弹幕屏蔽** - 按关键词屏蔽弹幕，支持精确匹配和模糊匹配
-- **插件中心** - 统一管理插件开关和配置
-
-### ⚙️ 设置选项
-
-#### 播放设置
-- **首选编解码器** - 选择 H.264/H.265/AV1 或自动
-- **自动连播开关** - 可选择是否自动播放下一个视频
-- **快进预览** - 开启/关闭拖动进度条时的预览
-
-#### 界面设置
-- **启动动画** - 开启/关闭应用启动动画
-- **迷你进度条** - 播放器底部常驻进度条
-- **默认隐藏控制栏** - 播放时自动隐藏控制条
-- **播放器时间显示** - 右上角常驻时间
-- **分区排序** - 自定义首页分区顺序
-
-#### 存储设置
-- **清除缓存** - 清除图片缓存和搜索记录
-- **清除播放记录** - 清除本地播放进度
-
-## 🛠️ 技术栈
-- **Flutter 3.10+** - 跨平台 UI 框架
-- **video_player + ExoPlayer** - 视频播放引擎，支持 DASH 格式
-- **canvas_danmaku** - 弹幕渲染引擎
-- **cached_network_image** - 图片缓存（限制 200MB，内存缓存 500张）
-- **shared_preferences** - 本地数据存储
-- **keframe** - 列表渲染性能优化
-- **http** - 网络请求
-
-## 📦 编译
+## 🛠️ 自行編譯
+## 🛠️ Building from source
 
 ```bash
-# 获取依赖
 flutter pub get
-
-# 编译 APK (Android TV)
-flutter build apk --target-platform android-arm64
+flutter build apk --release --target-platform android-arm
 ```
 
-## 🙏 致谢
+正式版需要你自己的簽章金鑰，設定方式請見 `android/app/build.gradle.kts` 的說明。
+Release builds require your own signing key; see the notes in `android/app/build.gradle.kts`.
 
-本项目基于以下开源项目开发，特此感谢：
+## 🙏 致謝與授權
+## 🙏 Credits and license
 
-### 原始项目
-- **[BiliPai](https://github.com/jay3-yy/BiliPai)** - 本项目的基础，感谢原作者的工作
+- 本專案修改自 [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV)，原作者 kirin，MIT License。
+  This project is a fork of [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV) by kirin, under the MIT License.
+- 原版又以 [BiliPai](https://github.com/jay3-yy/BiliPai) 為基礎，在此一併致謝。
+  The original was itself based on [BiliPai](https://github.com/jay3-yy/BiliPai); many thanks to its author as well.
+- 原作者的 README 保存在 [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)。
+  The original author's README is archived at [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
+- 授權條款見 [LICENSE](LICENSE)。
+  See [LICENSE](LICENSE) for the license terms.
 
-### 依赖库
-| 库名 | 用途 |
-|------|------|
-| [video_player](https://pub.dev/packages/video_player) | 视频播放引擎 |
-| [canvas_danmaku](https://pub.dev/packages/canvas_danmaku) | 弹幕渲染 |
-| [cached_network_image](https://pub.dev/packages/cached_network_image) | 图片缓存 |
-| [flutter_cache_manager](https://pub.dev/packages/flutter_cache_manager) | 缓存管理 |
-| [shared_preferences](https://pub.dev/packages/shared_preferences) | 本地存储 |
-| [http](https://pub.dev/packages/http) | 网络请求 |
-| [qr_flutter](https://pub.dev/packages/qr_flutter) | 二维码生成 |
-| [crypto](https://pub.dev/packages/crypto) | MD5 签名 |
-| [keframe](https://pub.dev/packages/keframe) | 列表性能优化 |
-| [fluttertoast](https://pub.dev/packages/fluttertoast) | Toast 提示 |
-| [flutter_svg](https://pub.dev/packages/flutter_svg) | SVG 图标 |
-| [marquee](https://pub.dev/packages/marquee) | 滚动文字 |
-| [wakelock_plus](https://pub.dev/packages/wakelock_plus) | 屏幕常亮 |
-| [path_provider](https://pub.dev/packages/path_provider) | 文件路径 |
-| [package_info_plus](https://pub.dev/packages/package_info_plus) | 应用信息 |
-| [permission_handler](https://pub.dev/packages/permission_handler) | 权限管理 |
+## ⚠️ 免責聲明
+## ⚠️ Disclaimer
 
-## ⚠️ 免责声明
+本專案與原作者及 bilibili 官方無關，僅供學習交流使用，請勿用於商業用途。
+This project is not affiliated with the original author or with bilibili, and is intended for learning and personal use only, not for commercial purposes.
 
-本项目仅供学习交流使用，请勿用于商业用途。视频内容版权归哔哩哔哩及原作者所有。
-
+影片內容的版權歸 bilibili 及各內容創作者所有。
+All video content is copyrighted by bilibili and the respective creators.
