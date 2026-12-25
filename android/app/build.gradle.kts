@@ -31,7 +31,7 @@ android {
 
     defaultConfig {
         // Own application id: independent from upstream builds.
-        applicationId = "com.bear.bilitv"
+        applicationId = "io.github.laruhung.bilytv"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

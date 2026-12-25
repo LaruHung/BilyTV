@@ -2,6 +2,9 @@
 
 Modified from [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV) @ 01d324a (MIT).
 
+## v5
+- New application id `io.github.laruhung.bilytv` and a new release signing key. This is a separate app for Android: uninstall the old BilyTV, install v5 and sign in again. Older installs no longer receive updates.
+
 ## v4
 - Code cleanup: commented-out debug output and an unused font removed.
 
@@ -16,7 +19,7 @@ Modified from [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV) @ 01d3
 - Player no longer sends the login cookie to media CDNs; DASH manifest emits HTTPS-only URLs with full XML escaping.
 - LAN management web UI / plugin REST API removed; MPD server is loopback-only, random port, per-playback token path, GET/HEAD, Host check, no CORS.
 - Upstream in-app updater removed (no storage permissions, no FileProvider); replaced by the signed updater in v3.
-- Own application id `com.bear.bilitv`, own release signing (kept outside the repo), not debuggable, R8 enabled.
+- Own application id, own release signing (kept outside the repo), not debuggable, R8 enabled.
 - Cleartext traffic only to 127.0.0.1; app data excluded from backup and device transfer.
 - Login session stored in Keystore-backed encrypted storage; serialized writes, account generations, tombstone logout.
 - SponsorBlock (third-party BVID lookups) removed.

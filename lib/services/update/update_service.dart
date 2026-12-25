@@ -65,11 +65,11 @@ class UpdateService {
   static const String updateUrl =
       'https://github.com/$repo/releases/latest/download/update.json';
   static const String apkUrlPrefix = 'https://github.com/$repo/releases/download/';
-  static const String packageName = 'com.bear.bilitv';
+  static const String packageName = 'io.github.laruhung.bilytv';
   static const Duration checkInterval = Duration(hours: 24);
   static const int maxApkBytes = 200 * 1024 * 1024;
 
-  static const _channel = MethodChannel('com.bear.bilitv/update');
+  static const _channel = MethodChannel('io.github.laruhung.bilytv/update');
   static const _prefLastCheck = 'update_last_success_ms';
   static const _prefSkipped = 'update_skipped_version_code';
 

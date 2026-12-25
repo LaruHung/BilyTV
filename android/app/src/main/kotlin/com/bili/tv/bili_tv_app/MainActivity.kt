@@ -10,7 +10,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val CODEC_CHANNEL = "com.bili.tv/codec"
     // BilyTV 自動更新（下載與驗證在 Dart；此處只做 APK 檢查與系統安裝）
-    private val UPDATE_CHANNEL = "com.bear.bilitv/update"
+    private val UPDATE_CHANNEL = "io.github.laruhung.bilytv/update"
     private var updateChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

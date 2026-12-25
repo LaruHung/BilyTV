@@ -22,7 +22,7 @@ import java.security.MessageDigest
  * system PackageInstaller, which always shows the system confirmation screen.
  */
 object Updater {
-    const val ACTION_INSTALL_STATUS = "com.bear.bilitv.UPDATE_INSTALL_STATUS"
+    const val ACTION_INSTALL_STATUS = "io.github.laruhung.bilytv.UPDATE_INSTALL_STATUS"
 
     /** Set by MainActivity; receives (status, message) for the Dart side. */
     @Volatile

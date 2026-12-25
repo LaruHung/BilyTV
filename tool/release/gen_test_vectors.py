@@ -33,7 +33,7 @@ seed_x = hashlib.sha256(b"bilytv-test-key-untrusted").digest()
 a = Ed25519PrivateKey.from_private_bytes(seed_a)
 x = Ed25519PrivateKey.from_private_bytes(seed_x)
 APP = b"ssh:bilytv"; NS = b"bilytv-release"
-manifest = json.dumps({"schema": 1, "packageName": "com.bear.bilitv", "versionCode": 99,
+manifest = json.dumps({"schema": 1, "packageName": "io.github.laruhung.bilytv", "versionCode": 99,
     "versionName": "9.9.9", "apkUrl": "https://github.com/LaruHung/BilyTV/releases/download/v9.9.9/BilyTV-9.9.9.apk",
     "apkSha256": "0" * 64, "apkSize": 123456, "notes": "測試"}, ensure_ascii=False).encode()
 
