@@ -17,7 +17,6 @@ class TvVideoCard extends StatelessWidget {
   final VoidCallback? onMoveDown;
   final VoidCallback? onBack;
   final bool autofocus;
-  final bool disableCache;
   final FocusNode? focusNode;
   final int? staggerIndex;
 
@@ -32,7 +31,6 @@ class TvVideoCard extends StatelessWidget {
     this.onMoveDown,
     this.onBack,
     this.autofocus = false,
-    this.disableCache = false,
     this.focusNode,
     this.staggerIndex,
   });

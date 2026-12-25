@@ -79,9 +79,6 @@ class DanmakuEnhancePlugin extends DanmakuPlugin {
     }
   }
 
-  // 獲取遮蔽詞列表 (API 使用)
-  List<String> getBlockKeywords() => List.unmodifiable(_config.blockKeywords);
-
   // 獲取配置 (API 使用)
   DanmakuBlockConfig getConfig() => _config;
 
@@ -106,9 +103,6 @@ class DanmakuEnhancePlugin extends DanmakuPlugin {
       saveConfig(_config);
     }
   }
-
-  // 獲取全詞遮蔽詞列表
-  List<String> getFullKeywords() => List.unmodifiable(_config.fullKeywords);
 
   @override
   dynamic filterDanmaku(dynamic item) {

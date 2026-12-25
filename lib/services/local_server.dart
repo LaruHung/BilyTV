@@ -23,8 +23,6 @@ class LocalServer {
   String _token = '';
   final Random _rng = Random.secure();
 
-  bool get isRunning => _server != null;
-
   int get port => _server?.port ?? 0;
 
   /// URL the player should open for the current MPD.
@@ -39,12 +37,6 @@ class LocalServer {
     } catch (e) {
       AppLog.e('LocalServer: start failed', e);
     }
-  }
-
-  Future<void> stop() async {
-    await _server?.close(force: true);
-    _server = null;
-    _currentMpdContent = null;
   }
 
   String _newToken() {

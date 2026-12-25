@@ -8,7 +8,6 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api/live_api.dart';
 import '../../services/live_socket_service.dart';
-import '../../services/settings_service.dart';
 import '../../widgets/time_display.dart';
 import '../../services/mpd_generator.dart';
 import 'widgets/live_settings_panel.dart';
@@ -130,11 +129,6 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       _danmakuSpeed = prefs.getDouble('danmaku_speed') ?? 10.0;
       _hideTopDanmaku = prefs.getBool('hide_top_danmaku') ?? false;
       _hideBottomDanmaku = prefs.getBool('hide_bottom_danmaku') ?? false;
-
-      // Live specific control bar setting
-      if (SettingsService.hideLiveControlsOnStart) {
-        _showControls = false;
-      }
     });
   }
 
@@ -456,9 +450,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         _isLoading = false;
       });
 
-      if (!SettingsService.hideLiveControlsOnStart) {
-        _startHideTimer();
-      }
+      _startHideTimer();
 
       // 3. 連線彈幕 (Use Real ID)
       // 只有「從未連線」或「重連 5 次後已放棄」時才需要再連；訂閱不重複

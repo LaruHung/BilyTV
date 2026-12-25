@@ -41,7 +41,4 @@ class SearchHistoryService {
     await init();
     await _prefs!.remove(_key);
   }
-
-  /// 是否有搜尋記錄
-  static bool get hasHistory => getAll().isNotEmpty;
 }

@@ -215,7 +215,6 @@ class _SearchResultsViewState extends State<SearchResultsView> {
                       // Use index 0 special focus node logic if needed, but handled globally
                       focusNode: _getFocusNode(index),
                       autofocus: index == 0,
-                      disableCache: false,
                       onTap: () => _onVideoTap(video),
                       // 最左列按左鍵跳到側邊欄
                       onMoveLeft: (index % 4 == 0)

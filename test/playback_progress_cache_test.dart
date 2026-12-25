@@ -91,13 +91,6 @@ void main() {
     expect(prefs.getKeys().where((k) => k.contains('_v3_')), isEmpty);
   });
 
-  test('clearProgress removes the record', () async {
-    SharedPreferences.setMockInitialValues({});
-    await PlaybackProgressCache.saveProgress('BV1', 11, 120);
-    await PlaybackProgressCache.clearProgress('BV1');
-    expect(await PlaybackProgressCache.getCachedRecord('BV1'), isNull);
-  });
-
   test('corrupted store is treated as empty', () async {
     SharedPreferences.setMockInitialValues({'playback_progress_v4': '{oops'});
     expect(await PlaybackProgressCache.getCachedRecord('BV1'), isNull);

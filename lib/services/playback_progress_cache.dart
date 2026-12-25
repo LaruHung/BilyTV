@@ -146,12 +146,6 @@ class PlaybackProgressCache {
     return null;
   }
 
-  /// 清除指定影片的進度快取（播放完成時呼叫）
-  static Future<void> clearProgress(String bvid) async {
-    await init();
-    if (_entries.remove(bvid) != null) await _persist();
-  }
-
   /// 測試用：丟掉記憶體狀態，下次呼叫會重新從 SharedPreferences 載入。
   @visibleForTesting
   static void resetForTest() {

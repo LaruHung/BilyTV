@@ -23,19 +23,4 @@ class CodecService {
       return [];
     }
   }
-
-  /// 檢查是否支援指定格式的硬體解碼
-  static Future<bool> hasHardwareDecoder(String codec) async {
-    final decoders = await getHardwareDecoders();
-    return decoders.contains(codec.toLowerCase());
-  }
-
-  /// 檢查是否支援 H.264 硬解
-  static Future<bool> hasAvcHardware() => hasHardwareDecoder('avc');
-
-  /// 檢查是否支援 HEVC 硬解
-  static Future<bool> hasHevcHardware() => hasHardwareDecoder('hevc');
-
-  /// 檢查是否支援 AV1 硬解
-  static Future<bool> hasAv1Hardware() => hasHardwareDecoder('av1');
 }

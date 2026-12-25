@@ -190,32 +190,6 @@ class AdFilterPlugin extends FeedPlugin {
     }
   }
 
-  // 獲取遮蔽關鍵詞列表 (API 使用)
-  List<String> getKeywords() => List.unmodifiable(_config.blockedKeywords);
-
-  // 獲取遮蔽的UP主MID列表 (API 使用)
-  List<int> getBlockedMids() => List.unmodifiable(_config.blockedMids);
-
-  // 獲取遮蔽的UP主名稱列表 (API 使用)
-  List<String> getBlockedUpNames() => List.unmodifiable(_config.blockedUpNames);
-
-  // 遮蔽 UP 主 (按名稱和MID)
-  void blockUploader(String name, int mid) {
-    bool changed = false;
-    if (name.isNotEmpty && !_config.blockedUpNames.contains(name)) {
-      _config.blockedUpNames.add(name);
-      changed = true;
-    }
-    if (mid > 0 && !_config.blockedMids.contains(mid)) {
-      _config.blockedMids.add(mid);
-      changed = true;
-    }
-    if (changed) {
-      saveConfig(_config);
-      AppLog.d('ad_filter: uploader added to block list');
-    }
-  }
-
   // 取消遮蔽 UP 主 (按MID)
   void unblockUploader(int mid) {
     if (_config.blockedMids.contains(mid)) {
@@ -256,11 +230,6 @@ class AdFilterPlugin extends FeedPlugin {
 
   void setFilterLowQuality(bool value) {
     _config.filterLowQuality = value;
-    saveConfig(_config);
-  }
-
-  void setMinViewCount(int value) {
-    _config.minViewCount = value;
     saveConfig(_config);
   }
 

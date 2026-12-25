@@ -13,9 +13,6 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   VideoPlayerController? videoController;
   DanmakuController? danmakuController;
 
-  // 外掛跳過動作 (如空降助手)
-  dynamic currentSkipAction; // SkipActionShowButton?
-
   // 載入狀態
   bool isLoading = true;
   String? errorMessage;
@@ -28,12 +25,6 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   // 線上觀看人數
   String? onlineCount;
   Timer? onlineCountTimer;
-
-  // 當前播放的音訊 URL (DASH 模式)
-  String? currentAudioUrl;
-
-  // 播放器流訂閱
-  List<StreamSubscription> playerSubscriptions = [];
 
   // 彈幕設定
   bool danmakuEnabled = true;
@@ -53,7 +44,6 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   bool showSettingsPanel = false;
   SettingsMenuType settingsMenuType = SettingsMenuType.main;
   Timer? hideTimer;
-  Timer? progressReportTimer;
   int focusedButtonIndex = 0; // 0=Play, 1=Settings, 2=Playlist, 3=More
   int focusedSettingIndex = 0;
 
@@ -80,11 +70,7 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   bool showActionButtons = false;
 
   // 進度條聚焦模式
-  bool isProgressBarFocused = false;
   Duration? previewPosition; // 拖動預覽位置
-
-  // 自動續播
-  int? initialProgress; // 從歷史記錄恢復的進度
 
   // 相關影片 (用於自動連播)
   List<dynamic> relatedVideos = [];

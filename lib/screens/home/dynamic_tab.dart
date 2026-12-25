@@ -226,7 +226,6 @@ class DynamicTabState extends State<DynamicTab> {
                               return TvVideoCard(
                                 video: video,
                                 focusNode: _getFocusNode(index),
-                                disableCache: false,
                                 onTap: () => _onVideoTap(video),
                                 // 最左列按左鍵跳到側邊欄
                                 onMoveLeft: (index % 4 == 0)

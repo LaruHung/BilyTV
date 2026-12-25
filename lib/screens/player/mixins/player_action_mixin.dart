@@ -329,7 +329,6 @@ mixin PlayerActionMixin on PlayerStateMixin {
       }
       currentQuality = playInfo['currentQuality'] ?? fallbackQuality;
       currentCodec = playInfo['codec'] ?? '';
-      currentAudioUrl = playInfo['audioUrl'];
       _setupPlayerListeners();
       return true;
     }
@@ -446,12 +445,6 @@ mixin PlayerActionMixin on PlayerStateMixin {
       if (!opened) return;
       final controller = videoController!;
 
-      // 初始化外掛
-      final plugins = PluginManager().getEnabledPlugins<PlayerPlugin>();
-      for (var plugin in plugins) {
-        plugin.onVideoLoad(bvid, cid!);
-      }
-
       setState(() {
         isLoading = false;
       });
@@ -506,8 +499,6 @@ mixin PlayerActionMixin on PlayerStateMixin {
           );
           // 不 seek，直接從頭開始播放
         } else {
-          initialProgress = historyProgress;
-
           final seekPos = Duration(seconds: historyProgress);
           await controller.seekTo(seekPos);
           if (_isOpenStale(gen)) return;
@@ -586,50 +577,6 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
     // 觸發重繪以更新 UI (進度條等)
     setState(() {});
-
-    // 外掛處理 (Debounce logic internal to plugin, but we update UI here)
-    _handlePlugins(value.position);
-  }
-
-  void _handlePlugins(Duration position) async {
-    final plugins = PluginManager().getEnabledPlugins<PlayerPlugin>();
-    if (plugins.isEmpty) return;
-
-    final positionMs = position.inMilliseconds;
-    SkipAction? newAction;
-
-    for (var plugin in plugins) {
-      final action = await plugin.onPositionUpdate(positionMs);
-      if (action is SkipActionSkipTo) {
-        if (!mounted) return;
-        videoController?.seekTo(Duration(milliseconds: action.positionMs));
-        resetDanmakuIndex(Duration(milliseconds: action.positionMs));
-        Fluttertoast.showToast(msg: action.reason);
-        // 跳過也可能需要清除之前的按鈕
-        newAction = null;
-        break; // 優先處理跳過
-      } else if (action is SkipActionShowButton) {
-        newAction = action;
-      }
-    }
-
-    // 更新 UI 狀態
-    if (mounted && currentSkipAction != newAction) {
-      // 簡單的去重，如果是同一個片段ID則不更新
-      if (currentSkipAction is SkipActionShowButton &&
-          newAction is SkipActionShowButton) {
-        if (currentSkipAction.segmentId == newAction.segmentId) {
-          return;
-        }
-      }
-      setState(() {
-        currentSkipAction = newAction;
-      });
-    } else if (mounted && newAction == null && currentSkipAction != null) {
-      setState(() {
-        currentSkipAction = null;
-      });
-    }
   }
 
   /// 清理播放器監聽器
@@ -671,12 +618,6 @@ mixin PlayerActionMixin on PlayerStateMixin {
     seekIndicatorTimer?.cancel();
     onlineCountTimer?.cancel(); // 取消線上人數定時器
     _clearSpritesFromMemory(); // 清理雪碧圖記憶體快取
-
-    // 通知外掛影片結束
-    final plugins = PluginManager().getEnabledPlugins<PlayerPlugin>();
-    for (var plugin in plugins) {
-      plugin.onVideoEnd();
-    }
 
     // 3. 🔥 本地進度快取（解決 B站 API history 欄位不可靠的問題），不擋釋放
     if (exitCid != null && positionSec != null && positionSec > 5) {
@@ -1252,60 +1193,6 @@ mixin PlayerActionMixin on PlayerStateMixin {
     }
     videoshotData = null;
     precachedSpriteIndex = -1;
-  }
-
-  // ========== 進度條拖動控制 (Feature 4) ==========
-
-  void enterProgressBarMode() {
-    if (videoController == null) return;
-    setState(() {
-      isProgressBarFocused = true;
-      previewPosition = null; // 初始無預覽，顯示當前位置
-    });
-    hideTimer?.cancel();
-  }
-
-  void exitProgressBarMode({bool commit = false}) {
-    if (commit && previewPosition != null && videoController != null) {
-      videoController!.seekTo(previewPosition!);
-      resetDanmakuIndex(previewPosition!);
-    }
-    setState(() {
-      isProgressBarFocused = false;
-      previewPosition = null;
-    });
-    startHideTimer();
-  }
-
-  /// 開始調整進度 - 設定初始預覽位置
-  void startAdjustProgress(int seconds) {
-    if (videoController == null) return;
-    previewPosition ??= videoController!.value.position;
-    adjustProgress(seconds);
-  }
-
-  /// 結束調整進度 - 跳轉到預覽位置
-  void commitProgress() {
-    if (previewPosition != null && videoController != null) {
-      videoController!.seekTo(previewPosition!);
-      resetDanmakuIndex(previewPosition!);
-      setState(() => previewPosition = null);
-    }
-  }
-
-  void adjustProgress(int seconds) {
-    if (videoController == null || previewPosition == null) return;
-    final total = videoController!.value.duration;
-    final newPos = previewPosition! + Duration(seconds: seconds);
-    setState(() {
-      if (newPos < Duration.zero) {
-        previewPosition = Duration.zero;
-      } else if (newPos > total) {
-        previewPosition = total;
-      } else {
-        previewPosition = newPos;
-      }
-    });
   }
 
   void toggleDanmaku() {

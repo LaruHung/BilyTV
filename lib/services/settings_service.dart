@@ -37,7 +37,6 @@ class BiliCacheManager {
 
 /// 設定服務
 class SettingsService {
-  static const String _useHardwareDecodeKey = 'use_hardware_decode';
   static SharedPreferences? _prefs;
 
   /// 初始化
@@ -124,17 +123,6 @@ class SettingsService {
     }
   }
 
-  /// 是否使用硬體解碼
-  static bool get useHardwareDecode {
-    return _prefs?.getBool(_useHardwareDecodeKey) ?? true; // 預設硬解
-  }
-
-  /// 設定硬體解碼
-  static Future<void> setUseHardwareDecode(bool value) async {
-    await init();
-    await _prefs!.setBool(_useHardwareDecodeKey, value);
-  }
-
   // 自動連播設定
   static const String _autoPlayKey = 'auto_play';
 
@@ -199,29 +187,6 @@ class SettingsService {
   static bool get hideControlsOnStart {
     // 相容直播 (User request: hide live controls by default setting)
     return _prefs?.getBool(_hideControlsOnStartKey) ?? false;
-  }
-
-  // 直播: 預設隱藏控制欄設定
-  static const String _hideLiveControlsOnStartKey =
-      'hide_live_controls_on_start';
-  static bool get hideLiveControlsOnStart {
-    return _prefs?.getBool(_hideLiveControlsOnStartKey) ?? false;
-  }
-
-  static Future<void> setHideLiveControlsOnStart(bool value) async {
-    await init();
-    await _prefs!.setBool(_hideLiveControlsOnStartKey, value);
-  }
-
-  // 直播: 播放器右上角時間顯示設定
-  static const String _showLiveTimeDisplayKey = 'show_live_time_display';
-  static bool get showLiveTimeDisplay {
-    return _prefs?.getBool(_showLiveTimeDisplayKey) ?? false;
-  }
-
-  static Future<void> setShowLiveTimeDisplay(bool value) async {
-    await init();
-    await _prefs!.setBool(_showLiveTimeDisplayKey, value);
   }
 
   /// 設定預設隱藏控制欄

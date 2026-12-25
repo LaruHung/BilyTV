@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
-import '../../core/plugin/plugin_types.dart';
 import '../../models/video.dart';
 import '../../services/settings_service.dart';
 import 'widgets/video_layer.dart';
@@ -61,7 +59,6 @@ class _PlayerScreenState extends State<PlayerScreen>
     WakelockPlus.disable();
     WidgetsBinding.instance.removeObserver(this);
     hideTimer?.cancel();
-    progressReportTimer?.cancel();
 
     // 透過 mixin 方法銷燬播放器：
     // 內部會先抄出進度、立刻釋放解碼器，進度只上報一次且不擋釋放
@@ -203,7 +200,6 @@ class _PlayerScreenState extends State<PlayerScreen>
                     onToggleDanmaku: toggleDanmaku,
                     currentQuality: currentQualityDesc,
                     onQualityClick: showQualityPicker,
-                    isProgressBarFocused: isProgressBarFocused,
                     previewPosition: previewPosition,
                     alwaysShowPlayerTime: SettingsService.alwaysShowPlayerTime,
                     onlineCount: onlineCount,
@@ -217,12 +213,6 @@ class _PlayerScreenState extends State<PlayerScreen>
               // 注意：ControlsOverlay 在 alwaysShowPlayerTime=true 時會隱藏內部時間但保留佔位
               if (SettingsService.alwaysShowPlayerTime)
                 const Positioned(top: 20, right: 30, child: TimeDisplay()),
-
-              // 進度條拖動預覽
-              if (isProgressBarFocused &&
-                  previewPosition != null &&
-                  videoController != null)
-                _buildProgressPreview(),
 
               // 點贊/投幣/收藏按鈕
               if (showActionButtons && !isLoading && videoController != null)
@@ -317,71 +307,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                     startHideTimer();
                   },
                 ),
-
-              // 外掛跳過按鈕
-              _buildSkipButton(),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildProgressPreview() {
-    final total = videoController!.value.duration;
-    final preview = previewPosition!;
-    final progress = total.inMilliseconds > 0
-        ? preview.inMilliseconds / total.inMilliseconds
-        : 0.0;
-
-    String formatDuration(Duration d) {
-      final h = d.inHours;
-      final m = d.inMinutes % 60;
-      final s = d.inSeconds % 60;
-      if (h > 0) {
-        return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-      }
-      return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-    }
-
-    return Positioned(
-      bottom: 60,
-      left: 40,
-      right: 40,
-      child: Column(
-        children: [
-          Text(
-            '${formatDuration(preview)} / ${formatDuration(total)}',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            height: 8,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: progress.clamp(0.0, 1.0),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFfb7299),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            '← → 拖動  ↑ 取消  確定 跳轉',
-            style: TextStyle(color: Colors.grey, fontSize: 14),
-          ),
-        ],
       ),
     );
   }
@@ -394,80 +322,5 @@ class _PlayerScreenState extends State<PlayerScreen>
       return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
     }
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-  }
-
-  Widget _buildSkipButton() {
-    if (currentSkipAction is! SkipActionShowButton) {
-      return const SizedBox.shrink();
-    }
-    final action = currentSkipAction as SkipActionShowButton;
-
-    return Positioned(
-      bottom: 120,
-      right: 40,
-      child: Builder(
-        builder: (context) {
-          return Focus(
-            autofocus: true, // Auto focus when it appears
-            onKeyEvent: (node, event) {
-              if (event is KeyDownEvent &&
-                  (event.logicalKey == LogicalKeyboardKey.select ||
-                      event.logicalKey == LogicalKeyboardKey.enter)) {
-                _executeSkip(action);
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: Builder(
-              builder: (ctx) {
-                final hasFocus = Focus.of(ctx).hasFocus;
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: hasFocus
-                        ? Theme.of(context).primaryColor
-                        : Colors.black.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(
-                      color: hasFocus ? Colors.white : Colors.white30,
-                      width: hasFocus ? 2 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.fast_forward,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        action.label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _executeSkip(SkipActionShowButton action) {
-    videoController?.seekTo(Duration(milliseconds: action.skipToMs));
-    resetDanmakuIndex(Duration(milliseconds: action.skipToMs));
-    setState(() {
-      currentSkipAction = null;
-    });
   }
 }

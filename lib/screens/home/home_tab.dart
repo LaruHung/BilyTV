@@ -299,7 +299,6 @@ class HomeTabState extends State<HomeTab> {
                                   video: video,
                                   focusNode: _getFocusNode(index),
                                   autofocus: isInitialLoad && index == 0,
-                                  disableCache: false,
                                   staggerIndex: staggerIdx,
                                   onTap: () => _onVideoTap(video),
                                   onMoveLeft: (index % 4 == 0)

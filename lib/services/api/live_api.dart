@@ -226,30 +226,6 @@ class LiveApi {
     return [];
   }
 
-  /// 獲取直播分割槽列表 (父分割槽)
-  /// 如: 網遊, 手遊, 單機, 娛樂
-  static Future<List<dynamic>> getParentAreas() async {
-    // 簡化版：手動定義幾個常用分割槽，或者呼叫 API
-    // https://api.live.bilibili.com/room/v1/Area/getList?need_entrance=1&parent_area_id=0
-    try {
-      final url =
-          'https://api.live.bilibili.com/room/v1/Area/getList?need_entrance=1&parent_area_id=0';
-      final response = await http.get(
-        Uri.parse(url),
-        headers: BaseApi.getHeaders(),
-      );
-      if (response.statusCode == 200) {
-        final json = jsonDecode(response.body);
-        if (json['code'] == 0) {
-          return json['data'] as List;
-        }
-      }
-    } catch (e) {
-      // ignore
-    }
-    return [];
-  }
-
   /// 獲取與使用者的關係 (關注狀態)
   /// [fid] 目標使用者 UID
   static Future<Map<String, dynamic>?> getRelation(int fid) async {

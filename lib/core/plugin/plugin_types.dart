@@ -22,19 +22,6 @@ abstract class DanmakuPlugin extends Plugin {
   DanmakuStyle? styleDanmaku(dynamic item);
 }
 
-/// 播放器外掛介面
-abstract class PlayerPlugin extends Plugin {
-  /// 影片載入時呼叫
-  Future<void> onVideoLoad(String bvid, int cid);
-
-  /// 播放進度更新時呼叫 (單位: 毫秒)
-  /// 返回 SkipAction 決定是否跳過或顯示按鈕
-  Future<SkipAction> onPositionUpdate(int positionMs);
-
-  /// 影片結束時呼叫
-  void onVideoEnd();
-}
-
 /// 彈幕樣式定義
 class DanmakuStyle {
   final Color? borderColor;
@@ -46,24 +33,4 @@ class DanmakuStyle {
     this.backgroundColor,
     this.bold = false,
   });
-}
-
-/// 跳過動作定義
-abstract class SkipAction {}
-
-class SkipActionNone extends SkipAction {}
-
-class SkipActionSkipTo extends SkipAction {
-  final int positionMs;
-  final String reason;
-
-  SkipActionSkipTo(this.positionMs, this.reason);
-}
-
-class SkipActionShowButton extends SkipAction {
-  final int skipToMs;
-  final String label;
-  final String segmentId;
-
-  SkipActionShowButton(this.skipToMs, this.label, this.segmentId);
 }

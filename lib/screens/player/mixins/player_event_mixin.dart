@@ -96,15 +96,7 @@ mixin PlayerEventMixin on PlayerActionMixin {
   }
 
   KeyEventResult handleGlobalKeyEvent(FocusNode node, KeyEvent event) {
-    // 處理 KeyUpEvent - 鬆開左右鍵時提交進度
     if (event is KeyUpEvent) {
-      if (isProgressBarFocused && previewPosition != null) {
-        if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
-            event.logicalKey == LogicalKeyboardKey.arrowRight) {
-          commitProgress();
-          return KeyEventResult.handled;
-        }
-      }
       return KeyEventResult.ignored;
     }
 

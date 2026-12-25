@@ -146,17 +146,6 @@ class Video {
     return view.toString();
   }
 
-  /// 格式化彈幕數
-  String get danmakuFormatted {
-    if (danmaku >= 100000000) {
-      return '${(danmaku / 100000000).toStringAsFixed(1)}億';
-    }
-    if (danmaku >= 10000) {
-      return '${(danmaku / 10000).toStringAsFixed(1)}萬';
-    }
-    return danmaku.toString();
-  }
-
   /// 格式化釋出時間
   String get pubdateFormatted {
     if (pubdate == 0) return '';
