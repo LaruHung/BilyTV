@@ -58,21 +58,16 @@ object Updater {
     @Suppress("DEPRECATION")
     private fun signerDigests(info: PackageInfo?): List<String> {
         if (info == null) return emptyList()
-        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val si = info.signingInfo ?: return legacySigs(info)
-            if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
-        } else {
-            info.signatures
+        // signingInfo exists from Android 9; older systems, and archives for which it is
+        // missing, fall back to the legacy signatures field.
+        val si = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo else null
+        val sigs = when {
+            si == null -> info.signatures
+            si.hasMultipleSigners() -> si.apkContentsSigners
+            else -> si.signingCertificateHistory
         } ?: return emptyList()
         val md = MessageDigest.getInstance("SHA-256")
         return sigs.map { s -> md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.sorted()
-    }
-
-    @Suppress("DEPRECATION")
-    private fun legacySigs(info: PackageInfo): List<String> {
-        val md = MessageDigest.getInstance("SHA-256")
-        return (info.signatures ?: return emptyList())
-            .map { s -> md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.sorted()
     }
 
     @Suppress("DEPRECATION")

@@ -11,6 +11,7 @@ import 'home/live_tab.dart';
 import 'home/favorites_tab.dart';
 import '../widgets/tv_focusable_item.dart';
 import '../services/auth_service.dart';
+import '../services/route_tracker.dart';
 import '../services/update/update_service.dart';
 import '../services/update/update_ui.dart';
 
@@ -58,10 +59,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // 直播 Tab
   final GlobalKey<LiveTabState> _liveTabKey = GlobalKey<LiveTabState>();
 
+  // 首頁自己的路由：建立首頁時它就是最上層那一個
+  Route<dynamic>? _homeRoute;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _homeRoute = RouteTracker.instance.top.value;
+    RouteTracker.instance.top.addListener(_onTopRouteChanged);
     // 自動檢查更新：啟動後稍等，避免與首頁載入搶資源（每 24 小時最多一次成功檢查）
     Future.delayed(const Duration(seconds: 8), _autoCheckUpdate);
     _sideBarFocusNodes = List.generate(
@@ -82,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 電視從待機回到前景時也檢查（Home 鍵退出後行程常不會被結束）
     if (state == AppLifecycleState.resumed) {
+      _showPendingUpdate();
       Future.delayed(const Duration(seconds: 5), _autoCheckUpdate);
     }
   }
@@ -89,14 +96,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _autoCheckUpdate() async {
     if (!mounted || UpdateService.instance.busy) return;
     try {
-      final info = await UpdateService.instance.check();
-      // 只在首頁位於最上層時提示（播放中不打擾）
-      if (info == null || !mounted) return;
-      if (ModalRoute.of(context)?.isCurrent != true) return;
-      await showUpdateFlow(context, info);
+      // 同時間只會有一個檢查在跑；找到的新版會先記在 UpdateService 裡
+      await UpdateService.instance.check();
     } catch (_) {
       // 自動檢查失敗不打擾使用者（已記日誌）
     }
+    _showPendingUpdate();
+  }
+
+  // 首頁是不是在最上層（播放器、對話框蓋在上面時都不算）
+  bool get _isHomeOnTop {
+    final route = _homeRoute;
+    if (route != null) return route.isCurrent;
+    return !Navigator.of(context).canPop();
+  }
+
+  // 其他畫面關掉、首頁重新回到最上層時，補上還沒顯示的更新提示
+  void _onTopRouteChanged() {
+    if (!identical(RouteTracker.instance.top.value, _homeRoute)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPendingUpdate());
+  }
+
+  // 只在首頁位於最上層時提示（播放中不打擾）；不在最上層就先留著，
+  // 等回到首頁再顯示，同一個新版只會跳一次。
+  void _showPendingUpdate() {
+    if (!mounted || UpdateService.instance.busy || !_isHomeOnTop) return;
+    final info = UpdateService.instance.takePending();
+    if (info == null) return;
+    showUpdateFlow(context, info);
   }
 
   // 啟用焦點系統
@@ -119,6 +146,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    RouteTracker.instance.top.removeListener(_onTopRouteChanged);
     for (var node in _sideBarFocusNodes) {
       node.dispose();
     }

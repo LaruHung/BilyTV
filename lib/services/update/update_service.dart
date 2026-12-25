@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -38,7 +39,10 @@ class UpdateException implements Exception {
   /// Short Traditional Chinese message for the TV screen.
   final String message;
   final bool needsInstallPermission;
-  UpdateException(this.message, {this.needsInstallPermission = false});
+
+  /// The user backed out while the system installer was waiting for them.
+  final bool cancelled;
+  UpdateException(this.message, {this.needsInstallPermission = false, this.cancelled = false});
   @override
   String toString() => message;
 }
@@ -71,8 +75,28 @@ class UpdateService {
 
   bool _busy = false;
   Completer<Map>? _installWait;
+  bool _cancelRequested = false;
+
+  // One check at a time; callers asking for the same kind share the result.
+  Future<UpdateInfo?>? _checkInFlight;
+  bool _checkInFlightManual = false;
+
+  // Found by an automatic check but not shown yet (memory only).
+  UpdateInfo? _pending;
 
   bool get busy => _busy;
+
+  /// True while the APK is with the system installer and we are waiting for
+  /// the user to confirm; only then can [cancelInstall] do anything.
+  final ValueNotifier<bool> awaitingInstallConfirm = ValueNotifier<bool>(false);
+
+  /// Returns the update an automatic check found but nobody has shown yet,
+  /// and forgets it, so it is shown exactly once.
+  UpdateInfo? takePending() {
+    final info = _pending;
+    _pending = null;
+    return info;
+  }
 
   void _ensureHandler() {
     _channel.setMethodCallHandler((call) async {
@@ -115,7 +139,36 @@ class UpdateService {
   /// Checks for a newer release.
   /// Automatic checks run at most once per [checkInterval] (only successful
   /// checks count) and respect "skip this version"; manual checks do neither.
-  Future<UpdateInfo?> check({bool manual = false}) async {
+  ///
+  /// Only one check runs at a time. A second call of the same kind gets the
+  /// running check's future; a call of the other kind waits for it to end
+  /// first. What an automatic check finds is also kept for [takePending], so
+  /// the caller can show it later if the home screen is not on top right now.
+  Future<UpdateInfo?> check({bool manual = false}) {
+    final running = _checkInFlight;
+    if (running != null && _checkInFlightManual == manual) return running;
+    late final Future<UpdateInfo?> mine;
+    mine = () async {
+      if (running != null) {
+        try {
+          await running;
+        } catch (_) {}
+      }
+      final info = await _check(manual: manual);
+      // A manual caller shows its result itself; an automatic one may not be
+      // able to right now.
+      _pending = manual ? null : (info ?? _pending);
+      return info;
+    }()
+        .whenComplete(() {
+      if (identical(_checkInFlight, mine)) _checkInFlight = null;
+    });
+    _checkInFlight = mine;
+    _checkInFlightManual = manual;
+    return mine;
+  }
+
+  Future<UpdateInfo?> _check({required bool manual}) async {
     if (kReleaseSigningKeys.isEmpty) {
       if (manual) throw UpdateException('此版本未設定更新簽章金鑰，無法檢查更新');
       return null;
@@ -260,11 +313,14 @@ class UpdateService {
         throw UpdateException('APK 簽章與目前安裝的版本不同，已拒絕安裝');
       }
 
+      _cancelRequested = false;
       _installWait = Completer<Map>();
       await _channel.invokeMethod('install', {'path': file.path});
+      awaitingInstallConfirm.value = true;
       final result = await _installWait!.future.timeout(const Duration(minutes: 10));
       final status = result['status'] as int? ?? 1;
       if (status == 0) return; // STATUS_SUCCESS
+      if (_cancelRequested) throw UpdateException('已取消', cancelled: true);
       if (status == 3) throw UpdateException('已取消安裝'); // STATUS_FAILURE_ABORTED
       if (status == 6) throw UpdateException('儲存空間不足，安裝失敗'); // STATUS_FAILURE_STORAGE
       throw UpdateException('安裝失敗（代碼 $status）');
@@ -276,10 +332,28 @@ class UpdateService {
     } finally {
       _busy = false;
       _installWait = null;
+      awaitingInstallConfirm.value = false;
       try {
         if (file != null && await file.exists()) await file.delete();
       } catch (_) {}
     }
+  }
+
+  /// Gives up an update that is waiting on the system confirmation screen:
+  /// abandons the installer session and makes [downloadAndInstall] end with a
+  /// "cancelled" [UpdateException]. Does nothing at any other stage.
+  Future<void> cancelInstall() async {
+    final wait = _installWait;
+    if (!awaitingInstallConfirm.value || wait == null || wait.isCompleted) return;
+    _cancelRequested = true;
+    awaitingInstallConfirm.value = false;
+    try {
+      await _channel.invokeMethod<int>('abandonStaleSessions');
+    } catch (e) {
+      AppLog.w('update: abandon on cancel failed', e);
+    }
+    AppLog.i('update: cancelled by user while waiting for confirmation');
+    if (!wait.isCompleted) wait.complete(const {'status': 3});
   }
 
   Future<void> _download(UpdateInfo info, File file, void Function(double)? onProgress) async {

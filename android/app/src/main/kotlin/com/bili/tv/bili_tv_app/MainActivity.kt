@@ -47,7 +47,18 @@ class MainActivity : FlutterActivity() {
                     "openInstallSettings" -> result.success(Updater.openInstallSettings(this))
                     "freeBytes" -> result.success(Updater.freeBytes(this))
                     "abandonStaleSessions" -> result.success(Updater.abandonStaleSessions(this))
-                    "inspect" -> result.success(Updater.inspect(this, call.argument<String>("path")!!))
+                    "inspect" -> {
+                        // 解析 APK 與讀簽章比較慢，放到背景執行緒，結果回主執行緒再回報
+                        val path = call.argument<String>("path")!!
+                        Thread {
+                            try {
+                                val info = Updater.inspect(this, path)
+                                main.post { result.success(info) }
+                            } catch (e: Exception) {
+                                main.post { result.error("UPDATE_ERROR", e.javaClass.simpleName + ": " + (e.message ?: ""), null) }
+                            }
+                        }.start()
+                    }
                     "install" -> {
                         val path = call.argument<String>("path")!!
                         Thread {

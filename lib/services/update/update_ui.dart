@@ -12,7 +12,7 @@ Future<void> showUpdateFlow(BuildContext context, UpdateInfo info) async {
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       backgroundColor: const Color(0xFF1E1E1E),
-      title: Text('發現新版本 ${info.versionName}',
+      title: Text('發現新版本 ${info.versionName.isEmpty ? info.versionCode : info.versionName}',
           style: const TextStyle(color: Colors.white)),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560, maxHeight: 320),
@@ -40,46 +40,72 @@ Future<void> showUpdateFlow(BuildContext context, UpdateInfo info) async {
 }
 
 Future<void> _runInstall(BuildContext context, UpdateInfo info) async {
-  final progress = ValueNotifier<double>(0);
+  final service = UpdateService.instance;
+  // Whole percent (0–100); only changes, and so only rebuilds, 101 times at most.
+  final percent = ValueNotifier<int>(0);
+  final waiting = service.awaitingInstallConfirm;
   final dialogDone = showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => PopScope(
       canPop: false,
-      child: AlertDialog(
-        backgroundColor: const Color(0xFF1E1E1E),
-        title: const Text('正在下載更新', style: TextStyle(color: Colors.white)),
-        content: ValueListenableBuilder<double>(
-          valueListenable: progress,
-          builder: (_, v, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              LinearProgressIndicator(value: v > 0 ? v.clamp(0, 1) : null, color: _pink),
-              const SizedBox(height: 12),
-              Text(v >= 1 ? '驗證中，稍後會出現系統安裝畫面…' : '${(v * 100).clamp(0, 100).toStringAsFixed(0)}%',
-                  style: const TextStyle(color: Colors.white70)),
-            ],
-          ),
-        ),
+      // Back does nothing while downloading or verifying. Once the APK is with
+      // the system installer, Back gives up this update.
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) service.cancelInstall();
+      },
+      child: ListenableBuilder(
+        listenable: Listenable.merge([percent, waiting]),
+        builder: (_, _) {
+          final p = percent.value;
+          final isWaiting = waiting.value;
+          return AlertDialog(
+            backgroundColor: const Color(0xFF1E1E1E),
+            title: Text(isWaiting ? '等待安裝確認' : '正在下載更新',
+                style: const TextStyle(color: Colors.white)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(
+                    value: !isWaiting && p > 0 && p < 100 ? p / 100 : null, color: _pink),
+                const SizedBox(height: 12),
+                Text(
+                    isWaiting
+                        ? '請在系統安裝畫面按「安裝」。\n不想更新的話，按返回鍵可以取消。'
+                        : p >= 100
+                            ? '驗證中，稍後會出現系統安裝畫面…'
+                            : '$p%',
+                    style: const TextStyle(color: Colors.white70)),
+              ],
+            ),
+          );
+        },
       ),
     ),
   );
   String? error;
   bool needPermission = false;
+  bool cancelled = false;
   try {
-    await UpdateService.instance.downloadAndInstall(info, onProgress: (p) => progress.value = p);
+    await service.downloadAndInstall(info, onProgress: (v) {
+      final p = (v * 100).floor().clamp(0, 100).toInt();
+      if (p != percent.value) percent.value = p;
+    });
   } on UpdateException catch (e) {
     error = e.message;
     needPermission = e.needsInstallPermission;
+    cancelled = e.cancelled;
   } catch (e) {
     error = '更新失敗';
   }
   if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
   await dialogDone;
-  progress.dispose();
+  percent.dispose();
   if (error == null || !context.mounted) return;
   if (needPermission) {
     await _permissionHelp(context);
+  } else if (cancelled) {
+    await _message(context, '已取消', '這次更新沒有安裝。');
   } else {
     await _message(context, '更新沒有完成', error);
   }

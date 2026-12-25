@@ -9,6 +9,7 @@ import 'services/app_log.dart';
 import 'services/auth_service.dart';
 import 'services/api/base_api.dart';
 import 'services/playback_progress_cache.dart';
+import 'services/route_tracker.dart';
 import 'services/settings_service.dart';
 import 'services/update/update_service.dart';
 
@@ -75,6 +76,7 @@ class BiliTvApp extends StatelessWidget {
         useMaterial3: true,
         focusColor: Colors.white.withValues(alpha: 0.1),
       ),
+      navigatorObservers: [RouteTracker.instance],
       home: const SplashScreen(),
     );
   }
