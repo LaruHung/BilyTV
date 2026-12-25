@@ -189,7 +189,7 @@ class TvVideoCard extends StatelessWidget {
   }
 
   Widget _buildImage() {
-    // 360x200 必須與 SplashScreen 的 precache 引數完全一致
+    // 封面一律用 360x200 的縮圖網址與解碼尺寸（同一張圖只會有一份快取）
     const int targetWidth = 360;
     const int targetHeight = 200;
 
@@ -212,12 +212,10 @@ class TvVideoCard extends StatelessWidget {
     return CachedNetworkImage(
       imageUrl: ImageUrlUtils.getResizedUrl(video.pic, width: 360, height: 200),
       fit: BoxFit.cover,
-      // 這裡的尺寸必須和 SplashScreen 完全一致
       memCacheWidth: targetWidth,
       memCacheHeight: targetHeight,
-      // 快取管理器必須一致
       cacheManager: BiliCacheManager.instance,
-      // 【核心修復】淡入時間設為 0，因為圖片已經在記憶體裡了，不需要動畫
+      // 淡入時間設為 0：從播放器返回時圖片多半還在記憶體裡，不需要動畫
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
 

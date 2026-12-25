@@ -123,6 +123,23 @@ class AdFilterPlugin extends FeedPlugin {
     '鸟': '鳥',
   };
 
+  // 繁體→簡體對照（由上表反轉，只建立一次）
+  static final Map<String, String> _traditionalToSimplified = {
+    for (final entry in _simplifiedToTraditional.entries)
+      entry.value: entry.key,
+  };
+
+  // 內建關鍵詞的小寫版本（只算一次）
+  static final List<String> _adKeywordsLower = [
+    for (final k in _adKeywords) k.toLowerCase(),
+  ];
+  static final List<String> _clickbaitKeywordsLower = [
+    for (final k in _clickbaitKeywords) k.toLowerCase(),
+  ];
+
+  // 拉黑名稱正規化後的快取；設定變更（saveConfig／_loadConfig）時作廢
+  List<String>? _normalizedBlockedNames;
+
   @override
   Future<void> onEnable() async {
     await _loadConfig();
@@ -143,6 +160,7 @@ class AdFilterPlugin extends FeedPlugin {
     if (jsonStr != null) {
       try {
         _config = AdFilterConfig.fromJson(jsonDecode(jsonStr));
+        _normalizedBlockedNames = null;
       } catch (e) {
         AppLog.w('Error loading config', e.runtimeType);
       }
@@ -151,6 +169,7 @@ class AdFilterPlugin extends FeedPlugin {
 
   Future<void> saveConfig(AdFilterConfig config) async {
     _config = config;
+    _normalizedBlockedNames = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('plugin_config_$id', jsonEncode(config.toJson()));
   }
@@ -247,12 +266,21 @@ class AdFilterPlugin extends FeedPlugin {
 
   /// 🔥 檢查UP主名稱是否在拉黑列表中 (支援簡繁體)
   bool _isUpNameBlocked(String upName) {
+    final names = _config.blockedUpNames;
+    if (names.isEmpty) return false;
+
+    // 黑名單的正規化結果只算一次（長度不符表示名單被直接改過，重算）
+    var normalizedNames = _normalizedBlockedNames;
+    if (normalizedNames == null || normalizedNames.length != names.length) {
+      normalizedNames = [
+        for (final name in names) _normalizeChineseChars(name.toLowerCase()),
+      ];
+      _normalizedBlockedNames = normalizedNames;
+    }
+
     final normalizedUpName = _normalizeChineseChars(upName.toLowerCase());
 
-    return _config.blockedUpNames.any((blockedName) {
-      final normalizedBlocked = _normalizeChineseChars(
-        blockedName.toLowerCase(),
-      );
+    return normalizedNames.any((normalizedBlocked) {
       // 精確匹配或模糊匹配
       return normalizedUpName == normalizedBlocked ||
           normalizedUpName.contains(normalizedBlocked) ||
@@ -262,15 +290,9 @@ class AdFilterPlugin extends FeedPlugin {
 
   /// 將繁體字轉換為簡體字 (用於比較)
   String _normalizeChineseChars(String text) {
-    // 建立繁體→簡體對映
-    final traditionalToSimplified = <String, String>{};
-    for (final entry in _simplifiedToTraditional.entries) {
-      traditionalToSimplified[entry.value] = entry.key;
-    }
-
     final buffer = StringBuffer();
     for (final char in text.characters) {
-      buffer.write(traditionalToSimplified[char] ?? char);
+      buffer.write(_traditionalToSimplified[char] ?? char);
     }
     return buffer.toString();
   }
@@ -279,7 +301,7 @@ class AdFilterPlugin extends FeedPlugin {
   bool shouldShowItem(dynamic item) {
     if (item is! Video) return true;
 
-    final title = item.title;
+    final titleLower = item.title.toLowerCase(); // 只轉一次
     final upName = item.ownerName;
     final upMid = item.ownerMid;
     final viewCount = item.view;
@@ -298,8 +320,8 @@ class AdFilterPlugin extends FeedPlugin {
 
     // 3️⃣ 檢測廣告/推廣關鍵詞
     if (_config.filterSponsored) {
-      for (final keyword in _adKeywords) {
-        if (title.toLowerCase().contains(keyword.toLowerCase())) {
+      for (final keyword in _adKeywordsLower) {
+        if (titleLower.contains(keyword)) {
           AppLog.d('ad_filter: hidden (sponsored keyword)');
           return false;
         }
@@ -308,8 +330,8 @@ class AdFilterPlugin extends FeedPlugin {
 
     // 4️⃣ 檢測標題黨
     if (_config.filterClickbait) {
-      for (final keyword in _clickbaitKeywords) {
-        if (title.toLowerCase().contains(keyword.toLowerCase())) {
+      for (final keyword in _clickbaitKeywordsLower) {
+        if (titleLower.contains(keyword)) {
           AppLog.d('ad_filter: hidden (clickbait keyword)');
           return false;
         }
@@ -318,8 +340,7 @@ class AdFilterPlugin extends FeedPlugin {
 
     // 5️⃣ 檢測自定義遮蔽關鍵詞
     for (final keyword in _config.blockedKeywords) {
-      if (keyword.isNotEmpty &&
-          title.toLowerCase().contains(keyword.toLowerCase())) {
+      if (keyword.isNotEmpty && titleLower.contains(keyword.toLowerCase())) {
         AppLog.d('ad_filter: hidden (custom keyword)');
         return false;
       }

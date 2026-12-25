@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/settings_service.dart';
+import '../../../utils/image_url_utils.dart';
 import 'tabs/playback_settings.dart';
 import 'tabs/interface_settings.dart';
 import 'tabs/plugins_settings.dart';
@@ -254,12 +257,23 @@ class SettingsViewState extends State<SettingsView> {
                     VipAvatarBadge(
                       size: 45,
                       child: ClipOval(
-                        child: Image.network(
-                          AuthService.face!,
+                        // 頭像只顯示 45px：要 96px 縮圖並限制解碼尺寸
+                        child: CachedNetworkImage(
+                          imageUrl: ImageUrlUtils.getResizedUrl(
+                            AuthService.face!,
+                            width: 96,
+                            height: 96,
+                          ),
+                          cacheManager: BiliCacheManager.instance,
                           width: 45,
                           height: 45,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => _buildDefaultAvatar(),
+                          memCacheWidth: 96,
+                          memCacheHeight: 96,
+                          fadeInDuration: Duration.zero,
+                          fadeOutDuration: Duration.zero,
+                          placeholder: (_, _) => _buildDefaultAvatar(),
+                          errorWidget: (_, _, _) => _buildDefaultAvatar(),
                         ),
                       ),
                     )

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../services/bilibili_api.dart';
 import '../../../models/video.dart';
+import '../../../widgets/small_cover_image.dart';
 
 /// Related Videos Panel
 class RelatedPanel extends StatefulWidget {
@@ -174,18 +175,7 @@ class _RelatedPanelState extends State<RelatedPanel> {
           // 封面
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: Image.network(
-              video.pic,
-              width: 140,
-              height: 80,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: 140,
-                height: 80,
-                color: Colors.grey[800],
-                child: const Icon(Icons.error, color: Colors.grey),
-              ),
-            ),
+            child: SmallCoverImage(url: video.pic),
           ),
           const SizedBox(width: 12),
           // 資訊

@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:flutter/material.dart';
+import 'api/videoshot_api.dart';
 
 /// 影片編解碼器列舉
 enum VideoCodec {
@@ -18,7 +18,7 @@ enum VideoCodec {
   const VideoCodec(this.label, this.prefix);
 }
 
-/// 自定義快取管理器 - 限制 200MB
+/// 封面／頭像的磁碟快取管理器（最多 350 個檔案、7 天過期）
 class BiliCacheManager {
   static const key = 'biliTvCache';
   static CacheManager? _instance;
@@ -28,7 +28,7 @@ class BiliCacheManager {
       Config(
         key,
         stalePeriod: const Duration(days: 7), // 7天過期
-        maxNrOfCacheObjects: 350, // 最多350個快取物件 (約200MB)
+        maxNrOfCacheObjects: 350, // 最多350個快取物件
       ),
     );
     return _instance!;
@@ -58,19 +58,25 @@ class SettingsService {
     );
   }
 
+  /// 圖片快取在暫存目錄底下的資料夾（flutter_cache_manager 以 key 命名）
+  static const List<String> _imageCacheDirNames = [
+    BiliCacheManager.key,
+    VideoshotApi.cacheKey,
+  ];
+
   /// 獲取圖片快取大小 (MB)
+  ///
+  /// 只計算 [clearImageCache] 會清掉的東西（封面／頭像快取與雪碧圖快取），
+  /// 不含暫存目錄裡的其他檔案（例如更新暫存 update/）。
   static Future<double> getImageCacheSizeMB() async {
     double totalSize = 0;
 
     try {
-      // 獲取臨時目錄
       final tempDir = await getTemporaryDirectory();
-      totalSize += await _getDirectorySize(tempDir);
-
-      // 獲取應用快取目錄
-      final cacheDir = await getApplicationCacheDirectory();
-      if (cacheDir.path != tempDir.path) {
-        totalSize += await _getDirectorySize(cacheDir);
+      for (final name in _imageCacheDirNames) {
+        totalSize += await _getDirectorySize(
+          Directory('${tempDir.path}/$name'),
+        );
       }
     } catch (e) {
       // 忽略錯誤
@@ -100,31 +106,21 @@ class SettingsService {
     return size;
   }
 
-  /// 清除圖片快取 (不包含播放進度)
+  /// 清除圖片磁碟快取（設定頁「清除快取」用）。
+  ///
+  /// 只清兩個圖片快取管理器：封面／頭像（[BiliCacheManager]）與預覽雪碧圖
+  /// （[VideoshotApi.cacheManager]）。**不可**刪整個暫存目錄：裡面有
+  /// App 內更新的暫存檔（update/）。播放進度、設定、登入資料都不受影響。
   static Future<void> clearImageCache() async {
-    // 清除圖片快取
-    await CachedNetworkImage.evictFromCache('');
-    await BiliCacheManager.instance.emptyCache();
-    await DefaultCacheManager().emptyCache();
-
-    // 清除臨時檔案
-    try {
-      final tempDir = await getTemporaryDirectory();
-      if (await tempDir.exists()) {
-        await for (final entity in tempDir.list()) {
-          try {
-            if (entity is File) {
-              await entity.delete();
-            } else if (entity is Directory) {
-              await entity.delete(recursive: true);
-            }
-          } catch (e) {
-            // 忽略單個檔案刪除失敗
-          }
-        }
+    for (final manager in [
+      BiliCacheManager.instance,
+      VideoshotApi.cacheManager,
+    ]) {
+      try {
+        await manager.emptyCache();
+      } catch (e) {
+        // 單一快取清除失敗不影響另一個
       }
-    } catch (e) {
-      // 忽略錯誤
     }
   }
 

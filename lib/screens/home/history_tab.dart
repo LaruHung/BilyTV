@@ -7,6 +7,7 @@ import 'package:keframe/keframe.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/history_video_card.dart';
 import '../../widgets/time_display.dart';
+import '../../core/focus/indexed_focus_nodes.dart';
 import '../player/player_screen.dart';
 
 /// 觀看歷史 Tab
@@ -30,26 +31,32 @@ class HistoryTabState extends State<HistoryTab> {
   final ScrollController _scrollController = ScrollController();
   bool _hasLoaded = false;
   bool _isRefreshing = false; // 標記是否正在重新整理中（用於控制分幀渲染）
-  // 每個影片卡片的 FocusNode
-  final Map<int, FocusNode> _videoFocusNodes = {};
+  bool _refreshInFlight = false; // 重新整理的請求還沒回來（避免重複載入）
+  int _loadGen = 0; // 每次重新整理 +1，用來丟棄過期的回應
+  // 每個影片卡片的 FocusNode（重新整理時會回收）
+  final IndexedFocusNodes _videoFocusNodes = IndexedFocusNodes();
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    if (widget.isVisible) {
-      _loadHistory(reset: true);
-      _hasLoaded = true;
-    }
+    // 只有第一次可見時才載入
+    if (widget.isVisible) _loadFirstTime();
   }
 
   @override
   void didUpdateWidget(HistoryTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isVisible && !oldWidget.isVisible && !_hasLoaded) {
-      _loadHistory(reset: true);
-      _hasLoaded = true;
+      _loadFirstTime();
     }
+  }
+
+  void _loadFirstTime() {
+    // 未登入不打 API；登入後第一次進來才載入
+    if (!AuthService.isLoggedIn) return;
+    _hasLoaded = true;
+    _loadHistory(reset: true);
   }
 
   @override
@@ -57,17 +64,12 @@ class HistoryTabState extends State<HistoryTab> {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     // 清理所有影片卡片的 FocusNode
-    for (final node in _videoFocusNodes.values) {
-      node.dispose();
-    }
-    _videoFocusNodes.clear();
+    _videoFocusNodes.dispose();
     super.dispose();
   }
 
   // 獲取或建立影片卡片的 FocusNode
-  FocusNode _getFocusNode(int index) {
-    return _videoFocusNodes.putIfAbsent(index, () => FocusNode());
-  }
+  FocusNode _getFocusNode(int index) => _videoFocusNodes[index];
 
   void _onScroll() {
     if (!_isLoading && !_isLoadingMore && _hasMore) {
@@ -80,14 +82,20 @@ class HistoryTabState extends State<HistoryTab> {
 
   /// 公開的重新整理方法 - 供外部呼叫
   void refresh() {
+    if (!AuthService.isLoggedIn) return; // 畫面只會顯示「請先登入」
     _hasLoaded = true; // 標記已載入，避免切換時重複載入
     _loadHistory(reset: true);
   }
 
   Future<void> _loadHistory({bool reset = false}) async {
     if (reset) {
+      if (_refreshInFlight) return; // 同一次重新整理還在路上，不重複載入
+      _refreshInFlight = true;
+      _loadGen++;
+      _videoFocusNodes.reset(); // 列表清空：舊卡片的 FocusNode 全部回收
       setState(() {
         _isLoading = true;
+        _isLoadingMore = false; // 進行中的「載入更多」回應會被丟棄
         _isRefreshing = true; // 開始重新整理
         _videos = [];
         _viewAt = 0;
@@ -98,18 +106,27 @@ class HistoryTabState extends State<HistoryTab> {
       setState(() => _isLoadingMore = true);
     }
 
-    final result = await BilibiliApi.getHistory(
-      ps: 30,
-      viewAt: reset ? 0 : _viewAt,
-      max: reset ? 0 : _max,
-    );
+    final gen = _loadGen;
+    final Map<String, dynamic> result;
+    try {
+      result = await BilibiliApi.getHistory(
+        ps: 30,
+        viewAt: reset ? 0 : _viewAt,
+        max: reset ? 0 : _max,
+      );
+    } finally {
+      if (reset) _refreshInFlight = false;
+    }
 
     if (!mounted) return;
+    // 等待期間又重新整理過：這份（載入更多的）回應已過期，丟棄
+    if (gen != _loadGen) return;
 
     final newVideos = result['list'] as List<Video>;
-    final nextViewAt = result['viewAt'] as int;
-    final nextMax = result['max'] as int;
-    final hasMore = result['hasMore'] as bool;
+    // 未登入或失敗時 API 不一定帶這兩個欄位
+    final nextViewAt = result['viewAt'] as int? ?? 0;
+    final nextMax = result['max'] as int? ?? 0;
+    final hasMore = result['hasMore'] as bool? ?? false;
 
     setState(() {
       if (reset) {

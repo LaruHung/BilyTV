@@ -7,6 +7,7 @@ import '../../services/api/video_api.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/tv_video_card.dart';
 import '../../widgets/time_display.dart';
+import '../../core/focus/indexed_focus_nodes.dart';
 import '../player/player_screen.dart';
 
 /// 我的收藏 Tab：上方一排收藏夾，下方為該收藏夾的影片（每頁 20，捲到底自動載入）。
@@ -36,8 +37,9 @@ class FavoritesTabState extends State<FavoritesTab> {
   int _loadToken = 0;
 
   final ScrollController _scrollController = ScrollController();
-  final Map<int, FocusNode> _folderNodes = {};
-  final Map<int, FocusNode> _videoNodes = {};
+  // 收藏夾與影片卡片的 FocusNode（重新整理／切收藏夾時會回收）
+  final IndexedFocusNodes _folderNodes = IndexedFocusNodes();
+  final IndexedFocusNodes _videoNodes = IndexedFocusNodes();
 
   static const int _cols = 4;
 
@@ -58,18 +60,13 @@ class FavoritesTabState extends State<FavoritesTab> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    for (final n in _folderNodes.values) {
-      n.dispose();
-    }
-    for (final n in _videoNodes.values) {
-      n.dispose();
-    }
+    _folderNodes.dispose();
+    _videoNodes.dispose();
     super.dispose();
   }
 
-  FocusNode _folderNode(int i) =>
-      _folderNodes.putIfAbsent(i, () => FocusNode());
-  FocusNode _videoNode(int i) => _videoNodes.putIfAbsent(i, () => FocusNode());
+  FocusNode _folderNode(int i) => _folderNodes[i];
+  FocusNode _videoNode(int i) => _videoNodes[i];
 
   void _onScroll() {
     if (_loadingVideos || !_hasMore || !_scrollController.hasClients) return;
@@ -84,6 +81,8 @@ class FavoritesTabState extends State<FavoritesTab> {
 
   void _resetForAccount() {
     _loadToken++; // 使舊請求失效
+    _folderNodes.reset();
+    _videoNodes.reset();
     _folders = [];
     _videos = [];
     _folderIndex = 0;
@@ -131,6 +130,7 @@ class FavoritesTabState extends State<FavoritesTab> {
           : _folders.indexWhere((f) => f['id'] == keepId);
       _folderIndex = idx >= 0 ? idx : 0;
     });
+    _folderNodes.trim(_folders.length); // 收藏夾變少時回收多出來的節點
     await _loadVideos(reset: true);
   }
 
@@ -142,6 +142,8 @@ class FavoritesTabState extends State<FavoritesTab> {
 
   Future<void> _loadVideos({required bool reset}) async {
     final token = ++_loadToken; // 切換收藏夾或帳號時丟棄舊回應
+    // 列表清空：舊卡片的 FocusNode 全部回收（不同收藏夾不共用節點）
+    if (reset) _videoNodes.reset();
     if (_folders.isEmpty) {
       setState(() {
         _videos = [];

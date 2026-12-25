@@ -6,6 +6,7 @@ import 'package:keframe/keframe.dart';
 import '../../../models/video.dart';
 import '../../../services/bilibili_api.dart';
 import '../../../widgets/tv_video_card.dart';
+import '../../../core/focus/indexed_focus_nodes.dart';
 import '../../player/player_screen.dart';
 
 class SearchResultsView extends StatefulWidget {
@@ -38,7 +39,8 @@ class _SearchResultsViewState extends State<SearchResultsView> {
 
   // Focus Management
   late final List<FocusNode> _sortFocusNodes;
-  final Map<int, FocusNode> _videoFocusNodes = {};
+  // 影片卡片的 FocusNode（重新搜尋／換排序時會回收）
+  final IndexedFocusNodes _videoFocusNodes = IndexedFocusNodes();
   bool _shouldFocusFirstResult = false;
 
   final Map<String, String> _sortOptions = {
@@ -64,9 +66,7 @@ class _SearchResultsViewState extends State<SearchResultsView> {
     for (final node in _sortFocusNodes) {
       node.dispose();
     }
-    for (final node in _videoFocusNodes.values) {
-      node.dispose();
-    }
+    _videoFocusNodes.dispose();
     super.dispose();
   }
 
@@ -82,9 +82,7 @@ class _SearchResultsViewState extends State<SearchResultsView> {
     }
   }
 
-  FocusNode _getFocusNode(int index) {
-    return _videoFocusNodes.putIfAbsent(index, () => FocusNode());
-  }
+  FocusNode _getFocusNode(int index) => _videoFocusNodes[index];
 
   Future<void> _searchVideos({
     bool reset = true,
@@ -96,6 +94,7 @@ class _SearchResultsViewState extends State<SearchResultsView> {
       if (focusStart) {
         _shouldFocusFirstResult = true;
       }
+      _videoFocusNodes.reset(); // 列表清空：舊卡片的 FocusNode 全部回收
       setState(() {
         _isLoading = true;
         _isRefreshing = true; // 開始重新整理

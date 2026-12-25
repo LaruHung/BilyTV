@@ -1,19 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../services/auth_service.dart';
-import '../services/settings_service.dart'; // 包含 BiliCacheManager
+import '../services/settings_service.dart';
 import '../services/bilibili_api.dart';
 import '../models/video.dart';
 import 'home_screen.dart';
-import '../utils/image_url_utils.dart';
 import 'package:bili_tv_app/services/app_log.dart';
 
 /// 啟動畫面：顯示靜態品牌圖，同時初始化服務。
 ///
 /// 本機版以靜態圖取代原 4K 開機動畫（省 6MB、免解碼）。
-/// 「啟動畫面」設定開啟時，會在最多 [_maxPreloadWait] 內預載首頁推薦與封面。
+/// 「啟動畫面」設定開啟時，會在最多 [_maxPreloadWait] 內預載首頁推薦清單
+/// （封面由首頁卡片自己載入）。
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -35,10 +34,9 @@ class _SplashScreenState extends State<SplashScreen> {
     final shownAt = DateTime.now();
     List<Video> preloadedVideos = [];
 
-    await Future.wait([
-      AuthService.init(),
-      SettingsService.init(),
-    ]);
+    // AuthService、buvid、外掛都已在 main() 初始化完成；這裡只補設定
+    //（已初始化過就立即返回，main() 那次失敗時則在這裡重試）。
+    await SettingsService.init();
 
     if (AuthService.isLoggedIn) {
       BilibiliApi.fetchAndSaveUserInfo().catchError((e) {
@@ -51,25 +49,6 @@ class _SplashScreenState extends State<SplashScreen> {
         try {
           final videos = await BilibiliApi.getRecommendVideos(idx: 0);
           preloadedVideos = videos;
-          if (!mounted || videos.isEmpty) return;
-          final tasks = <Future<void>>[];
-          for (final v in videos) {
-            if (v.pic.isEmpty) continue;
-            final optimizedUrl = ImageUrlUtils.getResizedUrl(
-              v.pic,
-              width: 640,
-              height: 360,
-            );
-            // 引數須與 TvVideoCard 完全一致，快取才能命中
-            final provider = CachedNetworkImageProvider(
-              optimizedUrl,
-              maxWidth: 360,
-              maxHeight: 200,
-              cacheManager: BiliCacheManager.instance,
-            );
-            tasks.add(precacheImage(provider, context).catchError((_) {}));
-          }
-          await Future.wait(tasks);
         } catch (e) {
           AppLog.w('Preload videos failed', e);
         }

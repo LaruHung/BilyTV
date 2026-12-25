@@ -7,6 +7,7 @@ import 'package:keframe/keframe.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/tv_video_card.dart';
 import '../../widgets/time_display.dart';
+import '../../core/focus/indexed_focus_nodes.dart';
 import '../player/player_screen.dart';
 
 /// 動態 Tab
@@ -29,17 +30,16 @@ class DynamicTabState extends State<DynamicTab> {
   bool _isLoadingMore = false;
   bool _hasLoaded = false;
   bool _isRefreshing = false; // 標記是否正在重新整理中（用於控制分幀渲染）
-  // 每個影片卡片的 FocusNode
-  final Map<int, FocusNode> _videoFocusNodes = {};
+  bool _refreshInFlight = false; // 重新整理的請求還沒回來（避免重複載入）
+  int _loadGen = 0; // 每次重新整理 +1，用來丟棄過期的回應
+  // 每個影片卡片的 FocusNode（重新整理時會回收）
+  final IndexedFocusNodes _videoFocusNodes = IndexedFocusNodes();
 
   @override
   void initState() {
     super.initState();
     // 只有第一次可見時才載入
-    if (widget.isVisible) {
-      _loadDynamic(refresh: true);
-      _hasLoaded = true;
-    }
+    if (widget.isVisible) _loadFirstTime();
     _scrollController.addListener(_onScroll);
   }
 
@@ -48,9 +48,15 @@ class DynamicTabState extends State<DynamicTab> {
     super.didUpdateWidget(oldWidget);
     // 之前不可見，現在可見了，且沒載入過 -> 載入
     if (widget.isVisible && !oldWidget.isVisible && !_hasLoaded) {
-      _loadDynamic(refresh: true);
-      _hasLoaded = true;
+      _loadFirstTime();
     }
+  }
+
+  void _loadFirstTime() {
+    // 未登入不打 API；登入後第一次進來才載入
+    if (!AuthService.isLoggedIn) return;
+    _hasLoaded = true;
+    _loadDynamic(refresh: true);
   }
 
   @override
@@ -58,17 +64,12 @@ class DynamicTabState extends State<DynamicTab> {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     // 清理所有影片卡片的 FocusNode
-    for (final node in _videoFocusNodes.values) {
-      node.dispose();
-    }
-    _videoFocusNodes.clear();
+    _videoFocusNodes.dispose();
     super.dispose();
   }
 
   // 獲取或建立影片卡片的 FocusNode
-  FocusNode _getFocusNode(int index) {
-    return _videoFocusNodes.putIfAbsent(index, () => FocusNode());
-  }
+  FocusNode _getFocusNode(int index) => _videoFocusNodes[index];
 
   void _onScroll() {
     if (_scrollController.position.pixels >=
@@ -79,12 +80,17 @@ class DynamicTabState extends State<DynamicTab> {
 
   /// 公開的重新整理方法 - 供外部呼叫
   void refresh() {
+    if (!AuthService.isLoggedIn) return; // 畫面只會顯示「請先登入」
     _hasLoaded = true; // 標記已載入，避免切換時重複載入
     _loadDynamic(refresh: true);
   }
 
   Future<void> _loadDynamic({bool refresh = false}) async {
     if (refresh) {
+      if (_refreshInFlight) return; // 同一次重新整理還在路上，不重複載入
+      _refreshInFlight = true;
+      _loadGen++;
+      _videoFocusNodes.reset(); // 列表清空：舊卡片的 FocusNode 全部回收
       setState(() {
         _isLoading = true;
         _isRefreshing = true; // 開始重新整理
@@ -96,11 +102,17 @@ class DynamicTabState extends State<DynamicTab> {
 
     if (!_hasMore && !refresh) return;
 
-    final feed = await BilibiliApi.getDynamicFeed(
-      offset: refresh ? '' : _offset,
-    );
+    final gen = _loadGen;
+    final DynamicFeed feed;
+    try {
+      feed = await BilibiliApi.getDynamicFeed(offset: refresh ? '' : _offset);
+    } finally {
+      if (refresh) _refreshInFlight = false;
+    }
 
     if (!mounted) return;
+    // 等待期間又重新整理過：這份（載入更多的）回應已過期，丟棄
+    if (gen != _loadGen) return;
 
     setState(() {
       if (refresh) {

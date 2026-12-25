@@ -78,8 +78,6 @@ class TvFocusableItem extends StatelessWidget {
             fit: BoxFit.cover,
             memCacheWidth: 100,
             memCacheHeight: 100,
-            maxWidthDiskCache: 100,
-            maxHeightDiskCache: 100,
             placeholder: (_, _) => Container(
               width: 36,
               height: 36,

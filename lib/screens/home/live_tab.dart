@@ -8,6 +8,7 @@ import '../../services/auth_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/tv_live_card.dart';
 import '../../widgets/time_display.dart';
+import '../../core/focus/indexed_focus_nodes.dart';
 import '../live/live_player_screen.dart';
 
 class LiveTab extends StatefulWidget {
@@ -35,17 +36,36 @@ class LiveTabState extends State<LiveTab> {
   final Map<int, bool> _categoryLoading = {};
   final Map<int, int> _categoryPage = {};
 
-  // Focus Nodes for Grid Items
-  final Map<int, FocusNode> _roomFocusNodes = {};
+  // 「載入更多」拿到空結果的時間：短時間內不再重試，避免列表尾端連續打 API
+  final Map<int, DateTime> _categoryEmptyAt = {};
+  static const Duration _loadMoreRetryDelay = Duration(seconds: 5);
+  bool _loadMoreScheduled = false;
+
+  // Focus Nodes for Grid Items（重新整理／切分類時會回收）
+  final IndexedFocusNodes _roomFocusNodes = IndexedFocusNodes();
 
   bool _isRefreshing = false;
+  bool _hasLoaded = false; // 第一次可見時才載入
 
   @override
   void initState() {
     super.initState();
     _initCategories();
     _categoryFocusNodes = List.generate(_categories.length, (_) => FocusNode());
-    _loadDataForCategory(0);
+    if (widget.isVisible) {
+      _hasLoaded = true;
+      _loadDataForCategory(0);
+    }
+  }
+
+  @override
+  void didUpdateWidget(LiveTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 之前不可見，現在可見了，且沒載入過 -> 載入
+    if (widget.isVisible && !oldWidget.isVisible && !_hasLoaded) {
+      _hasLoaded = true;
+      _loadDataForCategory(_selectedCategoryIndex);
+    }
   }
 
   void _initCategories() {
@@ -87,15 +107,11 @@ class LiveTabState extends State<LiveTab> {
     for (var node in _categoryFocusNodes) {
       node.dispose();
     }
-    for (var node in _roomFocusNodes.values) {
-      node.dispose();
-    }
+    _roomFocusNodes.dispose();
     super.dispose();
   }
 
-  FocusNode _getFocusNode(int index) {
-    return _roomFocusNodes.putIfAbsent(index, () => FocusNode());
-  }
+  FocusNode _getFocusNode(int index) => _roomFocusNodes[index];
 
   /// Exposed method for sidebar navigation
   void focusFirstItem() {
@@ -105,6 +121,7 @@ class LiveTabState extends State<LiveTab> {
   }
 
   void refresh() {
+    _hasLoaded = true; // 標記已載入，避免切換時重複載入
     _loadDataForCategory(_selectedCategoryIndex, refresh: true);
   }
 
@@ -115,6 +132,9 @@ class LiveTabState extends State<LiveTab> {
     final currentPage = _categoryPage[index] ?? 1;
 
     if (refresh) {
+      _categoryEmptyAt.remove(index);
+      // 列表清空：舊卡片的 FocusNode 全部回收
+      if (index == _selectedCategoryIndex) _roomFocusNodes.reset();
       setState(() {
         _categoryLoading[index] = true;
         _categoryRooms[index] = [];
@@ -165,6 +185,16 @@ class LiveTabState extends State<LiveTab> {
           }
           _categoryLoading[index] = false;
           _isRefreshing = false; // Clear refreshing
+
+          if (!refresh && currentPage > 1 && rooms.isEmpty) {
+            // 「載入更多」沒拿到資料：退回頁碼，稍後才重試
+            _categoryPage[index] = currentPage - 1;
+            _categoryEmptyAt[index] = DateTime.now();
+          }
+          if (index == _selectedCategoryIndex) {
+            // 回收超出目前列表長度的 FocusNode
+            _roomFocusNodes.trim((_categoryRooms[index] ?? []).length);
+          }
         });
       }
     } catch (e) {
@@ -177,8 +207,26 @@ class LiveTabState extends State<LiveTab> {
     }
   }
 
+  /// 由列表 builder 呼叫：build 途中不能 setState，延到這一幀結束後才載入更多。
+  void _scheduleLoadMore() {
+    if (_loadMoreScheduled ||
+        _categoryLoading[_selectedCategoryIndex] == true) {
+      return;
+    }
+    _loadMoreScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMoreScheduled = false;
+      if (mounted) _loadMore();
+    });
+  }
+
   void _loadMore() {
     if (_categoryLoading[_selectedCategoryIndex] == true) return;
+    final emptyAt = _categoryEmptyAt[_selectedCategoryIndex];
+    if (emptyAt != null &&
+        DateTime.now().difference(emptyAt) < _loadMoreRetryDelay) {
+      return;
+    }
 
     // Following list often returns all or has limited pages, avoid infinite loop if empty
     // But for now, simple increment
@@ -190,6 +238,8 @@ class LiveTabState extends State<LiveTab> {
   void _switchCategory(int index) {
     if (_selectedCategoryIndex == index) return;
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    // 每個分類用自己的一組 FocusNode，不沿用上一個分類同位置的節點
+    _roomFocusNodes.reset();
     setState(() => _selectedCategoryIndex = index);
     if ((_categoryRooms[index] ?? []).isEmpty) {
       _loadDataForCategory(index);
@@ -231,7 +281,7 @@ class LiveTabState extends State<LiveTab> {
     // 判斷是否是"啟動後的第一屏資料" (Simulated)
     final bool isInitialLoad =
         _categoryPage[_selectedCategoryIndex] == 1 &&
-        !_categoryLoading[_selectedCategoryIndex]!;
+        !(_categoryLoading[_selectedCategoryIndex] ?? false);
 
     return Stack(
       clipBehavior: Clip.none,
@@ -276,7 +326,7 @@ class LiveTabState extends State<LiveTab> {
                               index,
                             ) {
                               if (index == currentRooms.length - 4) {
-                                _loadMore();
+                                _scheduleLoadMore();
                               }
 
                               final room = currentRooms[index];

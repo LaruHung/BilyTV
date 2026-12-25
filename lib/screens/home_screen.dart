@@ -11,7 +11,6 @@ import 'home/live_tab.dart';
 import 'home/favorites_tab.dart';
 import '../widgets/tv_focusable_item.dart';
 import '../services/auth_service.dart';
-import '../services/settings_service.dart';
 import '../services/update/update_service.dart';
 import '../services/update/update_ui.dart';
 
@@ -113,35 +112,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       currentFocusNode.requestFocus();
     }
 
-    // 首頁載入完成後，延遲後臺預載入動態和歷史記錄
-    _preloadOtherTabs();
-  }
-
-  // 後臺預載入動態和歷史記錄
-  void _preloadOtherTabs() {
-    // 延遲 500ms 後開始預載入，避免影響首頁渲染
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (!mounted) return;
-      // 預載入動態頁面（如果使用者已登入）
-      if (AuthService.isLoggedIn) {
-        _dynamicTabKey.currentState?.refresh();
-      }
-    });
-
-    // 再延遲 1 秒後預載入歷史記錄
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      // 預載入歷史記錄（如果使用者已登入）
-      if (AuthService.isLoggedIn) {
-        _historyTabKey.currentState?.refresh();
-      }
-    });
-
-    // 預載入直播
-    Future.delayed(const Duration(milliseconds: 2500), () {
-      if (!mounted) return;
-      _liveTabKey.currentState?.refresh();
-    });
+    // 其他分頁（搜尋、動態、歷史、收藏、直播、我的）不再背景預載：
+    // 各分頁第一次顯示時才自己載入（見各分頁的 isVisible 閘門）。
   }
 
   @override
@@ -174,6 +146,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _sideBarFocusNodes[index].requestFocus();
 
     // 動態和歷史記錄、直播標籤: 切換時也重新整理
+    // （refresh 會把分頁標記為已載入，所以第一次進入不會再重複載一次）
     if (index == 2) {
       _dynamicTabKey.currentState?.refresh();
     } else if (index == 3) {
@@ -238,8 +211,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             fontSize: 18.0,
           );
         } else {
-          // 退出前清理快取
-          await SettingsService.clearImageCache();
+          // 退出時不清封面快取：下次啟動封面可直接從磁碟讀取
+          //（磁碟快取本身有 350 個檔案／7 天的上限；要清請到設定頁）
           SystemNavigator.pop();
         }
       },
@@ -304,6 +277,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         SearchTab(
           key: _searchTabKey,
           sidebarFocusNode: _sideBarFocusNodes[0],
+          isVisible: _selectedTabIndex == 0,
           onBackToHome: () {
             _backFromSearchHandled = DateTime.now(); // 記錄處理時間
             setState(() => _selectedTabIndex = 1);
@@ -345,6 +319,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         LoginTab(
           key: _loginTabKey,
           sidebarFocusNode: _sideBarFocusNodes[6],
+          isVisible: _selectedTabIndex == 6,
           onLoginSuccess: _refreshCurrentTab,
         ),
       ],

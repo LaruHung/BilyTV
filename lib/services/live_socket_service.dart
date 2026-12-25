@@ -29,6 +29,8 @@ class LiveSocketService {
 
   Stream<Map<String, dynamic>> get messageStream => _msgController.stream;
 
+  // 注意：熱路徑（每個封包、每則彈幕）呼叫前要先判斷 AppLog.verbose，
+  // 否則關閉詳細日誌時仍會白做字串插值。
   void _log(String msg) {
     AppLog.d(msg);
   }
@@ -320,7 +322,9 @@ class LiveSocketService {
 
       final body = data.sublist(offset + 16, offset + totalLen);
 
-      AppLog.d('RX: Op=$op Ver=$ver Len=$totalLen'); // Verbose debug
+      if (AppLog.verbose) {
+        AppLog.d('RX: Op=$op Ver=$ver Len=$totalLen'); // Verbose debug
+      }
 
       if (op == 5) {
         // Notification
@@ -346,7 +350,9 @@ class LiveSocketService {
           // Brotli Compressed
           try {
             final decompressed = brotli.decode(body);
-            AppLog.d('Brotli Decompressed: ${decompressed.length}');
+            if (AppLog.verbose) {
+              AppLog.d('Brotli Decompressed: ${decompressed.length}');
+            }
             _handleMessage(decompressed); // Recursive parse
           } catch (e) {
             AppLog.w('Brotli decode error: $e');
@@ -380,7 +386,7 @@ class LiveSocketService {
         final user = info[2] as List;
         final userName = user[1] as String;
 
-        _log('💬 Danmaku: $content');
+        if (AppLog.verbose) _log('💬 Danmaku: $content');
 
         // Parse color
         int color = 16777215; // White

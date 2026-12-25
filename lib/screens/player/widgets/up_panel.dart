@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../../services/bilibili_api.dart';
+import '../../../services/settings_service.dart';
 import '../../../models/video.dart';
+import '../../../utils/image_url_utils.dart';
+import '../../../widgets/small_cover_image.dart';
 
 /// Uploader Panel - Shows uploader's videos and follow button
 class UpPanel extends StatefulWidget {
@@ -188,8 +192,23 @@ class _UpPanelState extends State<UpPanel> {
                     // 頭像
                     CircleAvatar(
                       radius: 24,
+                      // 頭像只顯示 48px：要 96px 縮圖並限制解碼尺寸
                       backgroundImage: widget.upFace.isNotEmpty
-                          ? NetworkImage(widget.upFace)
+                          ? ResizeImage(
+                              CachedNetworkImageProvider(
+                                ImageUrlUtils.getResizedUrl(
+                                  widget.upFace,
+                                  width: 96,
+                                  height: 96,
+                                ),
+                                cacheManager: BiliCacheManager.instance,
+                              ),
+                              width: 96,
+                              height: 96,
+                            )
+                          : null,
+                      onBackgroundImageError: widget.upFace.isNotEmpty
+                          ? (_, _) {}
                           : null,
                       child: widget.upFace.isEmpty
                           ? const Icon(Icons.person)
@@ -338,18 +357,7 @@ class _UpPanelState extends State<UpPanel> {
           // 封面
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: Image.network(
-              video.pic,
-              width: 140,
-              height: 80,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: 140,
-                height: 80,
-                color: Colors.grey[800],
-                child: const Icon(Icons.error, color: Colors.grey),
-              ),
-            ),
+            child: SmallCoverImage(url: video.pic),
           ),
           const SizedBox(width: 12),
           // 資訊

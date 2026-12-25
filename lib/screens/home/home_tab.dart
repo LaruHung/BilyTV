@@ -10,6 +10,7 @@ import '../../widgets/tv_video_card.dart';
 import '../../widgets/time_display.dart';
 import '../../core/plugin/plugin_manager.dart';
 import '../../core/plugin/plugin_types.dart';
+import '../../core/focus/indexed_focus_nodes.dart';
 import '../player/player_screen.dart';
 
 class HomeTab extends StatefulWidget {
@@ -42,8 +43,12 @@ class HomeTabState extends State<HomeTab> {
   bool _firstLoadDone = false;
   bool _usedPreloadedData = false; // 標記是否使用了預載入資料
   bool _isRefreshing = false; // 標記是否正在重新整理中（用於控制分幀渲染）
-  // 每個影片卡片的 FocusNode
-  final Map<int, FocusNode> _videoFocusNodes = {};
+  // 「載入更多」拿到空結果的時間：短時間內不再重試，避免列表尾端連續打 API
+  final Map<int, DateTime> _categoryEmptyAt = {};
+  static const Duration _loadMoreRetryDelay = Duration(seconds: 5);
+  bool _loadMoreScheduled = false;
+  // 目前分類的影片卡片 FocusNode（重新整理／切分類時會回收）
+  final IndexedFocusNodes _videoFocusNodes = IndexedFocusNodes();
 
   @override
   void initState() {
@@ -93,17 +98,12 @@ class HomeTabState extends State<HomeTab> {
       node.dispose();
     }
     // 清理影片卡片的 FocusNode
-    for (final node in _videoFocusNodes.values) {
-      node.dispose();
-    }
-    _videoFocusNodes.clear();
+    _videoFocusNodes.dispose();
     super.dispose();
   }
 
   // 獲取或建立影片卡片的 FocusNode
-  FocusNode _getFocusNode(int index) {
-    return _videoFocusNodes.putIfAbsent(index, () => FocusNode());
-  }
+  FocusNode _getFocusNode(int index) => _videoFocusNodes[index];
 
   List<Video> get _currentVideos =>
       _categoryVideos[_selectedCategoryIndex] ?? [];
@@ -122,6 +122,9 @@ class HomeTabState extends State<HomeTab> {
     if (refresh) {
       _categoryPage[categoryIndex] = 1;
       _categoryRefreshIdx[categoryIndex] = 0;
+      _categoryEmptyAt.remove(categoryIndex);
+      // 列表清空：舊卡片的 FocusNode 全部回收
+      if (categoryIndex == _selectedCategoryIndex) _videoFocusNodes.reset();
       setState(() {
         _categoryLoading[categoryIndex] = true;
         _categoryVideos[categoryIndex] = [];
@@ -176,6 +179,16 @@ class HomeTabState extends State<HomeTab> {
       _categoryLoading[categoryIndex] = false;
       _isRefreshing = false; // 重新整理完成
 
+      if (!refresh && page > 1 && videos.isEmpty) {
+        // 「載入更多」沒拿到資料（到底了或請求失敗）：退回頁碼，稍後才重試
+        _categoryPage[categoryIndex] = page - 1;
+        _categoryEmptyAt[categoryIndex] = DateTime.now();
+      }
+      if (categoryIndex == _selectedCategoryIndex) {
+        // 回收超出目前列表長度的 FocusNode
+        _videoFocusNodes.trim(_currentVideos.length);
+      }
+
       if (!_firstLoadDone) {
         _firstLoadDone = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -188,15 +201,32 @@ class HomeTabState extends State<HomeTab> {
   // ... (省略 _loadMore, _switchCategory 等輔助方法) ...
   void _loadMore() {
     if (_isLoading) return;
+    final emptyAt = _categoryEmptyAt[_selectedCategoryIndex];
+    if (emptyAt != null &&
+        DateTime.now().difference(emptyAt) < _loadMoreRetryDelay) {
+      return;
+    }
     final page = (_categoryPage[_selectedCategoryIndex] ?? 1) + 1;
     _categoryPage[_selectedCategoryIndex] = page;
     _loadVideosForCategory(_selectedCategoryIndex);
+  }
+
+  /// 由列表 builder 呼叫：build 途中不能 setState，延到這一幀結束後才載入更多。
+  void _scheduleLoadMore() {
+    if (_loadMoreScheduled || _isLoading) return;
+    _loadMoreScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMoreScheduled = false;
+      if (mounted) _loadMore();
+    });
   }
 
   void _switchCategory(int index) {
     if (_selectedCategoryIndex == index) return;
     // 切換分類後不再是初始預載入狀態
     _usedPreloadedData = false;
+    // 每個分類用自己的一組 FocusNode，不沿用上一個分類同位置的節點
+    _videoFocusNodes.reset();
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
     setState(() => _selectedCategoryIndex = index);
     if ((_categoryVideos[index] ?? []).isEmpty) _loadVideosForCategory(index);
@@ -254,7 +284,7 @@ class HomeTabState extends State<HomeTab> {
                               final video = _currentVideos[index];
 
                               if (index == _currentVideos.length - 4) {
-                                _loadMore();
+                                _scheduleLoadMore();
                               }
 
                               // 【最佳化】只有重新整理時才使用交錯載入

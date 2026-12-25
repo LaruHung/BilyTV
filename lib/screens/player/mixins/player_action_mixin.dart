@@ -408,7 +408,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
         return;
       }
 
-      // 立即啟動快照資料預載入 (並行執行)
+      // 啟動快照資料預載入 (並行執行；「快進預覽」關閉時不會發出任何請求)
       loadVideoshot();
 
       // Initialize focus index based on cid
@@ -1193,7 +1193,9 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
   /// 載入影片快照(雪碧圖)資料
   Future<void> loadVideoshot() async {
-    // 始終嘗試載入資料，以便在使用者啟用設定時能夠立即使用
+    // 只有開啟「快進預覽」才載入：關閉時完全不打 videoshot API，
+    // 也不下載、不預載任何雪碧圖（設定只能在播放器外面改，下一部影片生效）
+    if (!SettingsService.seekPreviewMode) return;
     final requestCid = cid;
     try {
       final data = await BilibiliApi.getVideoshot(
@@ -1230,7 +1232,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
   /// 檢查是否需要預載入下一張雪碧圖 (播放過程中呼叫)
   void _checkSpritePreload(Duration position) {
-    if (videoshotData == null) return;
+    if (videoshotData == null || !SettingsService.seekPreviewMode) return;
 
     final l = videoshotData!.framesPerImage;
     final frame = videoshotData!.getIndex(position);

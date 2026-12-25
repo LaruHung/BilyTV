@@ -78,14 +78,16 @@ class VideoshotApi {
     }
   }
 
-  /// 自定義快取管理器，用於管理雪碧圖
-  /// 增加最大快取數量(1000)和保留時間(7天)，避免頻繁清理導致重新下載
+  /// 雪碧圖快取的 key（也是暫存目錄底下的資料夾名稱）
+  static const String cacheKey = 'videoshot_cache';
+
+  /// 自定義快取管理器，用於管理雪碧圖（最多 100 張、保留 5 小時）
   static final cacheManager = CacheManager(
     Config(
-      'videoshot_cache',
+      cacheKey,
       stalePeriod: const Duration(hours: 5),
       maxNrOfCacheObjects: 100,
-      repo: JsonCacheInfoRepository(databaseName: 'videoshot_cache'),
+      repo: JsonCacheInfoRepository(databaseName: cacheKey),
       fileService: HttpFileService(),
     ),
   );

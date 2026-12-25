@@ -23,7 +23,10 @@ class PluginManager {
   }
 
   // 註冊外掛
-  void register(Plugin plugin) {
+  //
+  // 回傳的 Future 完成時，該外掛的啟用狀態與設定都已載入
+  //（啟動時要 await，確保第一批推薦出來前過濾條件已就緒）。
+  Future<void> register(Plugin plugin) async {
     if (_plugins.any((p) => p.id == plugin.id)) {
       AppLog.d('Warning: Plugin ${plugin.id} already registered.');
       return;
@@ -33,7 +36,7 @@ class PluginManager {
       'PluginManager: Registered ${plugin.name} (${plugin.id}). Total: ${_plugins.length}',
     );
     // 檢查並自動啟用（如果記錄是啟用的）
-    _checkAndEnable(plugin);
+    await _checkAndEnable(plugin);
   }
 
   // 檢查並啟用外掛
@@ -42,7 +45,7 @@ class PluginManager {
     if (enabled) {
       try {
         await plugin.onEnable();
-        _refreshEnabledPlugins();
+        await _refreshEnabledPlugins();
         AppLog.d('Plugin enabled: ${plugin.name}');
       } catch (e) {
         AppLog.w('Error enabling plugin ${plugin.name}: $e');
