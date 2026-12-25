@@ -275,7 +275,6 @@ class LiveSocketService {
           2,
           utf8.encode('[object Object]'),
         ); // Opcode 2 = Heartbeat
-        // debugPrint('💓 Heartbeat sent');
       }
     });
   }
@@ -332,7 +331,6 @@ class LiveSocketService {
           // JSON Plain Text
           try {
             final jsonStr = utf8.decode(body);
-            // debugPrint('JSON: $jsonStr');
             _parseCommand(jsonDecode(jsonStr));
           } catch (e) {
             AppLog.w('JSON decode error: $e');
@@ -341,7 +339,6 @@ class LiveSocketService {
           // Zlib Compressed
           try {
             final decompressed = zlib.decode(body);
-            // debugPrint('Zlib Decompressed: ${decompressed.length}');
             _handleMessage(decompressed); // Recursive parse
           } catch (e) {
             AppLog.w('Zlib decode error: $e');
@@ -361,7 +358,6 @@ class LiveSocketService {
       } else if (op == 3) {
         // Heartbeat Reply
         final viewers = ByteData.sublistView(body).getUint32(0);
-        // debugPrint('Heartbeat Reply: $viewers');
         // 收到心跳回覆 = 連線穩定，重連次數歸零
         _reconnectAttempts = 0;
         _emit({'type': 'popularity', 'count': viewers});

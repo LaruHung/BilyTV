@@ -32,7 +32,7 @@ class PlaybackApi {
         }
       }
     } catch (e) {
-      // print('getVideoInfo error: $e');
+      AppLog.d('getVideoInfo failed: $e');
     }
     return null;
   }
@@ -57,7 +57,7 @@ class PlaybackApi {
         }
       }
     } catch (e) {
-      // print('getVideoCid error: $e');
+      AppLog.d('getVideoCid failed: $e');
     }
     return null;
   }

@@ -269,9 +269,6 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
           'LivePlayer: Quality Desc: ${playInfo['quality_description']}',
         );
       }
-      if (playInfo['playurl_info'] != null) {
-        // debugPrint('LivePlayer: PlayURL Info: ${playInfo['playurl_info']}');
-      }
 
       String url = '';
       _lines.clear();
@@ -299,7 +296,6 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
                     for (var codec in codecs) {
                       final baseUrl = codec['base_url'] as String;
                       final urlInfo = codec['url_info'] as List?;
-                      // final codecName = codec['codec_name'] ?? 'avc'; // avc or hevc
 
                       if (urlInfo != null) {
                         for (var info in urlInfo) {
