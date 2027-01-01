@@ -2,6 +2,16 @@
 
 Modified from [Hyper-Beast/BiliTV](https://github.com/Hyper-Beast/BiliTV) @ 01d324a (MIT).
 
+## v6
+- Comments: read-only comment view from the player control bar. The video keeps playing in the top third; up/down scrolls, OK expands replies, left/right switches hot/newest, Back returns to full screen.
+- Card preview (Interface settings, off by default): after 1.5 s of focus a video card shows thumbnails or a muted 360P clip; history cards resume where you left off. A single shared preview player is always released before the main player or a live stream starts; preview pauses itself for 30 minutes if the API starts rate-limiting.
+- Default quality (Playback settings, 1080P by default) now works as a real cap: the manifest only contains the chosen codec at or below the chosen quality, so the player can still step down on slow networks but never goes above it. Switching quality in the player now actually changes the stream. Automatic codec choice is HEVC then H.264.
+- Volume balance (off by default): uses Bilibili loudness data to turn loud videos down to about -20 LUFS (never up); videos without data and live streams get a fixed -6 dB.
+- Search: voice input (system speech recognizer, no microphone permission) and system keyboard input; queries and suggestions are converted to Simplified Chinese before sending while the search box and history stay Traditional (OpenCC table, Apache-2.0).
+- Player: text labels on the control bar, autoplay toggle in the in-player settings, remote play/pause/fast-forward/rewind keys.
+- Fixes: single-file (durl) videos play again; closest-quality pick no longer chooses the farthest one; uploader panel is filled when opened from search or autoplay; all API requests time out after 10 s; empty search is ignored.
+- Less work while playing: the player screen no longer rebuilds 10 times per second when no progress UI is visible.
+
 ## v5
 - New application id `io.github.laruhung.bilytv` and a new release signing key. Android treats it as a different app: uninstall the old BilyTV, install v5 and sign in again. Older installs no longer receive updates.
 - Update manifests can be signed with either of two security keys.

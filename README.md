@@ -43,14 +43,20 @@ It focuses on security hardening, a lightweight startup, and smooth performance 
   Home recommendations, trending and category browsing, with customizable category order.
 - 動態、觀看歷史、我的收藏、直播。
   Following feed, watch history, favorites and live streams.
-- 搜尋，並保留搜尋紀錄。
-  Search with search history.
+- 搜尋：遙控器鍵盤、語音或系統鍵盤輸入，繁體輸入自動轉簡體搜尋，並保留搜尋紀錄。
+  Search by on-screen keyboard, voice or system keyboard; Traditional input is converted to Simplified for searching, with search history.
+- 影片評論（唯讀）：影片縮到上方繼續播，下方瀏覽熱門／最新評論與回覆。
+  Read-only comments: the video keeps playing at the top while you browse hot/newest comments and replies.
+- 影片卡預覽（可選縮圖輪播或靜音短片），歷史紀錄從上次看到的地方預覽。
+  Optional card preview (thumbnails or a muted clip); history cards resume where you left off.
 - 手機掃描 QR Code 登入。
   Sign in by scanning a QR code with your phone.
 - H.264／H.265／AV1 硬體解碼，可指定偏好的解碼器。
   H.264 / H.265 / AV1 hardware decoding, with a selectable preferred codec.
-- 4K／1080P+／1080P／720P 等多種畫質切換。
-  Multiple quality options such as 4K / 1080P+ / 1080P / 720P.
+- 4K／1080P+／1080P／720P 等多種畫質切換，可設定預設畫質上限。
+  Multiple quality options such as 4K / 1080P+ / 1080P / 720P, with a default quality cap.
+- 音量平衡：依 B 站響度資料把太大聲的影片調小。
+  Volume balance: turns loud videos down using Bilibili loudness data.
 - 即時彈幕，可調整透明度、字體大小與顯示區域，並可依關鍵字遮蔽。
   Live danmaku (bullet comments) with adjustable opacity, font size and display area, plus keyword blocking.
 - 播放進度記憶、自動連播、快轉預覽。
