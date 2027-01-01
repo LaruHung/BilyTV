@@ -98,8 +98,9 @@ class VideoApi {
         final out = <Video>[];
         for (final item in archives) {
           try {
-            if (item is Map<String, dynamic>)
+            if (item is Map<String, dynamic>) {
               out.add(Video.fromRecommend(item));
+            }
           } catch (_) {}
         }
         if (archives.isNotEmpty && out.isEmpty) {
@@ -163,8 +164,9 @@ class VideoApi {
         headers: BaseApi.getHeaders(withCookie: true),
       );
       final json = BaseApi.okJson('getFavVideos', response);
-      if (json == null)
+      if (json == null) {
         return {'list': <Video>[], 'hasMore': true, 'error': true};
+      }
       final data = json['data'] as Map<String, dynamic>? ?? {};
       final medias = data['medias'] as List? ?? [];
       final videos = <Video>[];

@@ -207,23 +207,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                     controller: videoController!,
                     showControls: showControls,
                     focusedIndex: focusedButtonIndex,
-                    onPlayPause: togglePlayPause,
-                    onSettings: () {
-                      setState(() {
-                        showSettingsPanel = true;
-                        hideTimer?.cancel();
-                      });
-                    },
-                    onEpisodes: () {
-                      setState(() {
-                        showEpisodePanel = true;
-                        hideTimer?.cancel();
-                      });
-                    },
                     isDanmakuEnabled: danmakuEnabled,
-                    onToggleDanmaku: toggleDanmaku,
                     currentQuality: currentQualityDesc,
-                    onQualityClick: showQualityPicker,
                     previewPosition: previewPosition,
                     alwaysShowPlayerTime: SettingsService.alwaysShowPlayerTime,
                     onlineCount: onlineCount,

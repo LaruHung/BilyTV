@@ -5,18 +5,15 @@ import '../../../widgets/time_display.dart';
 import '../../../widgets/conditional_marquee.dart';
 import 'tv_progress_bar.dart';
 
+/// 播放控制列（純顯示）。按鍵由 PlayerEventMixin 處理，
+/// focusedIndex：0 選集、1 UP主、2 相關影片、3 評論、4 設定、5 點讚。
 class ControlsOverlay extends StatelessWidget {
   final Video video;
   final VideoPlayerController controller;
   final bool showControls;
   final int focusedIndex;
-  final VoidCallback onPlayPause;
-  final VoidCallback onSettings;
-  final VoidCallback onEpisodes;
   final bool isDanmakuEnabled;
-  final VoidCallback onToggleDanmaku;
   final String currentQuality;
-  final VoidCallback onQualityClick;
   final bool isProgressBarFocused; // 進度條是否獲得焦點
   final Duration? previewPosition; // 預覽位置（快進快退時）
   final String? onlineCount; // 線上觀看人數
@@ -28,13 +25,8 @@ class ControlsOverlay extends StatelessWidget {
     required this.controller,
     required this.showControls,
     required this.focusedIndex,
-    required this.onPlayPause,
-    required this.onSettings,
-    required this.onEpisodes,
     required this.isDanmakuEnabled,
-    required this.onToggleDanmaku,
     required this.currentQuality,
-    required this.onQualityClick,
     this.isProgressBarFocused = false,
     this.previewPosition,
     this.alwaysShowPlayerTime = false,
@@ -192,45 +184,34 @@ class ControlsOverlay extends StatelessWidget {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    // 選集 (原 index 1 → 現 index 0)
                     _buildControlButton(
                       index: 0,
                       label: '選集',
-                      onTap: onEpisodes,
                     ),
                     const SizedBox(width: 16),
-                    // UP主 (原 index 2 → 現 index 1)
                     _buildControlButton(
                       index: 1,
                       label: 'UP主',
-                      onTap: () {},
                     ),
                     const SizedBox(width: 16),
-                    // 更多影片 (原 index 3 → 現 index 2)
                     _buildControlButton(
                       index: 2,
                       label: '相關影片',
-                      onTap: () {},
                     ),
                     const SizedBox(width: 16),
-                    // 設定 (原 index 4 → 現 index 3)
                     _buildControlButton(
                       index: 3,
                       label: '評論',
-                      onTap: () {},
                     ),
                     const SizedBox(width: 16),
                     _buildControlButton(
                       index: 4,
                       label: '設定',
-                      onTap: onSettings,
                     ),
                     const SizedBox(width: 16),
-                    // 點贊/投幣/收藏 (原 index 5 → 現 index 4)
                     _buildControlButton(
                       index: 5,
                       icon: Icons.thumb_up_outlined,
-                      onTap: () {},
                     ),
                     const Spacer(),
                     // 線上人數 (純文字)
@@ -283,7 +264,6 @@ class ControlsOverlay extends StatelessWidget {
     required int index,
     IconData? icon,
     String? label,
-    required VoidCallback onTap,
   }) {
     final isFocused =
         !isProgressBarFocused && focusedIndex == index && showControls;

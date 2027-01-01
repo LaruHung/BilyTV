@@ -25,7 +25,7 @@ class PreviewState {
 
 /// 影片卡預覽（設定「影片預覽」：關／縮圖輪播／影片）。
 ///
-/// * 焦點停留 2 秒才開始；焦點離開、換頁、App 進背景就立刻釋放。
+/// * 焦點停留 1.5 秒才開始；焦點離開、換頁、App 進背景就立刻釋放。
 /// * 全域只有一個預覽播放器；正片／直播開始前會先等預覽釋放完（解碼器不並存）。
 /// * 影片模式：360P、H.264、只有影像（靜音）。
 /// * 防風控：API 請求至少間隔 3 秒、結果快取 1 小時；遇到風控錯誤自動停用 30 分鐘。
@@ -47,13 +47,13 @@ class PreviewService with WidgetsBindingObserver {
   final Map<String, (DateTime, Map<String, dynamic>)> _dashCache = {};
   Future<void>? _stopping;
 
-  static const _focusDelay = Duration(seconds: 2);
+  static const _focusDelay = Duration(milliseconds: 1500);
   static const _minGap = Duration(seconds: 3);
   static const _cacheTtl = Duration(hours: 1);
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s != AppLifecycleState.resumed) stop();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) stop();
   }
 
   /// 卡片取得焦點

@@ -566,17 +566,19 @@ mixin PlayerActionMixin on PlayerStateMixin {
       onVideoComplete();
     }
 
-    // 觸發重繪以更新 UI (進度條等)。
-    // 評論模式下畫面上沒有進度相關元件，只在播放／緩衝狀態改變時重繪，避免每 0.1 秒重排評論。
-    if (showCommentPanel) {
-      final key = value.isPlaying.hashCode ^ (value.isBuffering ? 2 : 0);
-      if (key == _lastCommentModeState) return;
-      _lastCommentModeState = key;
-    }
+    // video_player 播放中每 0.1 秒通知一次。畫面上有進度相關元件
+    // （控制列、快進指示、迷你進度條）才每次重繪；否則只在播放／緩衝狀態改變時重繪，
+    // 省 CPU（低階電視與評論模式特別有感）。
+    final showsProgress = showControls ||
+        showSeekIndicator ||
+        (SettingsService.showMiniProgress && !showCommentPanel);
+    final key = (value.isPlaying ? 1 : 0) | (value.isBuffering ? 2 : 0);
+    if (!showsProgress && key == _lastTickState) return;
+    _lastTickState = key;
     setState(() {});
   }
 
-  int _lastCommentModeState = -1;
+  int _lastTickState = -1;
 
   /// 清理播放器監聽器
   void cancelPlayerListeners() {

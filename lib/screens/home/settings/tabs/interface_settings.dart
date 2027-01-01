@@ -107,7 +107,7 @@ class _InterfaceSettingsState extends State<InterfaceSettings> {
         // 影片預覽
         SettingDropdownRow<int>(
           label: '影片預覽',
-          subtitle: '焦點停在影片卡 2 秒後預覽（縮圖輪播或 360P 靜音影片）',
+          subtitle: '焦點停在影片卡 1.5 秒後預覽（縮圖輪播或 360P 靜音影片）',
           value: SettingsService.previewMode,
           items: SettingsService.previewModeOptions,
           itemLabel: SettingsService.previewModeLabel,
