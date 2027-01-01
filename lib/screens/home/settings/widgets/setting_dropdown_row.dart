@@ -16,6 +16,7 @@ class SettingDropdownRow<T> extends StatelessWidget {
   final FocusNode? sidebarFocusNode;
   final bool isFirst;
   final bool isLast;
+  final bool autofocus;
 
   const SettingDropdownRow({
     super.key,
@@ -30,6 +31,7 @@ class SettingDropdownRow<T> extends StatelessWidget {
     this.sidebarFocusNode,
     this.isFirst = false,
     this.isLast = false,
+    this.autofocus = false,
   });
 
   void _nextValue() {
@@ -41,6 +43,7 @@ class SettingDropdownRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Focus(
+      autofocus: autofocus,
       onKeyEvent: (node, event) {
         // 處理左右鍵導航和值切換
         if (event is! KeyDownEvent) return KeyEventResult.ignored;

@@ -67,6 +67,7 @@ class HistoryVideoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BaseTvCard(
+      previewVideo: video.isLive || video.bvid.isEmpty ? null : video,
       focusNode: focusNode,
       autofocus: autofocus,
       onTap: () {

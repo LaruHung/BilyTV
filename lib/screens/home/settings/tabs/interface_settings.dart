@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../core/focus/focus_navigation.dart';
+import '../widgets/setting_dropdown_row.dart';
 import '../widgets/setting_toggle_row.dart';
 
 class InterfaceSettings extends StatefulWidget {
@@ -103,14 +104,30 @@ class _InterfaceSettingsState extends State<InterfaceSettings> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 影片預覽
+        SettingDropdownRow<int>(
+          label: '影片預覽',
+          subtitle: '焦點停在影片卡 2 秒後預覽（縮圖輪播或 360P 靜音影片）',
+          value: SettingsService.previewMode,
+          items: SettingsService.previewModeOptions,
+          itemLabel: SettingsService.previewModeLabel,
+          autofocus: true,
+          isFirst: true, // 第一項，向上返回分類標籤
+          onMoveUp: widget.onMoveUp,
+          sidebarFocusNode: widget.sidebarFocusNode,
+          onChanged: (v) async {
+            if (v != null) {
+              await SettingsService.setPreviewMode(v);
+              setState(() {});
+            }
+          },
+        ),
+        const SizedBox(height: 16),
         // 啟動預載開關
         SettingToggleRow(
           label: '啟動預載',
           subtitle: '啟動時先預載首頁推薦與封面（最多 1.5 秒），關閉則直接進入主頁',
           value: SettingsService.splashAnimationEnabled,
-          autofocus: true,
-          isFirst: true, // 第一項，向上返回分類標籤
-          onMoveUp: widget.onMoveUp,
           sidebarFocusNode: widget.sidebarFocusNode,
           onChanged: (value) async {
             await SettingsService.setSplashAnimationEnabled(value);

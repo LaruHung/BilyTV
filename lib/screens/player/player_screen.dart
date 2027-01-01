@@ -3,6 +3,7 @@ import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../models/video.dart';
 import '../../services/settings_service.dart';
+import 'widgets/comment_panel.dart';
 import 'widgets/video_layer.dart';
 import 'widgets/danmaku_layer.dart';
 import 'widgets/controls_overlay.dart';
@@ -78,15 +79,37 @@ class _PlayerScreenState extends State<PlayerScreen>
           onKeyEvent: handleGlobalKeyEvent,
           child: Stack(
             children: [
-              // 影片層
-              VideoLayer(
-                controller: videoController,
-                isLoading: isLoading,
-                errorMessage: errorMessage,
+              // 影片層（評論模式縮到上方 1/3；固定用 Positioned 包著，
+              // 切換時影片元件在樹中的位置不變，播放畫面不會重建）
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: showCommentPanel
+                    ? MediaQuery.of(context).size.height / 3
+                    : MediaQuery.of(context).size.height,
+                child: VideoLayer(
+                  controller: videoController,
+                  isLoading: isLoading,
+                  errorMessage: errorMessage,
+                ),
               ),
 
-              // 彈幕層
-              if (!isLoading && videoController != null && danmakuEnabled)
+              // 評論面板（下方 2/3）
+              if (showCommentPanel && aid != null)
+                Positioned(
+                  top: MediaQuery.of(context).size.height / 3,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: CommentPanel(aid: aid!),
+                ),
+
+              // 彈幕層（評論模式暫時隱藏）
+              if (!isLoading &&
+                  videoController != null &&
+                  danmakuEnabled &&
+                  !showCommentPanel)
                 DanmakuLayer(
                   onCreated: (c) => danmakuController = c,
                   option: DanmakuOption(
@@ -101,13 +124,14 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
 
               // 暫停指示器
-              if (!isLoading && videoController != null)
+              if (!isLoading && videoController != null && !showCommentPanel)
                 PauseIndicator(controller: videoController),
 
               // 迷你進度條 (控制欄隱藏時顯示)
               if (!isLoading &&
                   videoController != null &&
                   !showControls &&
+                  !showCommentPanel &&
                   SettingsService.showMiniProgress)
                 MiniProgressBar(
                   position: videoController!.value.position,

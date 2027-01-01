@@ -9,7 +9,8 @@ import 'app_log.dart';
 /// The former LAN management API / Web UI on 0.0.0.0:3322
 /// has been removed. This server:
 /// * binds to 127.0.0.1 only, on an OS-assigned ephemeral port;
-/// * serves exactly one path, an unguessable per-playback token path (".mpd");
+/// * serves only unguessable per-playback token paths (".mpd"); at most a few
+///   at once (main player + card preview), each released independently;
 /// * accepts only GET / HEAD and a matching Host header (anti DNS-rebinding);
 /// * sends no CORS headers and marks responses no-store.
 class LocalServer {
@@ -19,14 +20,14 @@ class LocalServer {
   LocalServer._internal();
 
   HttpServer? _server;
-  String? _currentMpdContent;
-  String _token = '';
+  /// token → MPD 內容（正片與卡片預覽各一份；最多保留 [_maxDocs] 份）
+  final Map<String, String> _docs = {};
+  static const int _maxDocs = 4;
   final Random _rng = Random.secure();
 
   int get port => _server?.port ?? 0;
 
-  /// URL the player should open for the current MPD.
-  String get mpdUrl => 'http://127.0.0.1:$port/$_token.mpd';
+  String _urlFor(String token) => 'http://127.0.0.1:$port/$token.mpd';
 
   Future<void> start() async {
     if (_server != null) return;
@@ -53,16 +54,21 @@ class LocalServer {
       AppLog.e('LocalServer: unavailable, MPD not published');
       return null;
     }
-    _token = _newToken();
-    _currentMpdContent = content;
-    return mpdUrl;
+    final token = _newToken();
+    _docs[token] = content;
+    // 保險：萬一有漏釋放的，丟掉最舊的
+    while (_docs.length > _maxDocs) {
+      _docs.remove(_docs.keys.first);
+    }
+    return _urlFor(token);
   }
 
-  /// Release the MPD published at [url]; no-op if a newer MPD replaced it.
+  /// Release the MPD published at [url]. Other published MPDs are untouched.
   void release(String? url) {
-    if (url == null || _token.isEmpty || url != mpdUrl) return;
-    _currentMpdContent = null;
-    _token = '';
+    if (url == null) return;
+    final path = Uri.tryParse(url)?.path ?? '';
+    if (!path.startsWith('/') || !path.endsWith('.mpd')) return;
+    _docs.remove(path.substring(1, path.length - 4));
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
@@ -71,7 +77,11 @@ class LocalServer {
       final method = request.method;
       final host = request.headers.value(HttpHeaders.hostHeader);
       final okHost = host == '127.0.0.1:$port' || host == '127.0.0.1';
-      final okPath = _token.isNotEmpty && request.uri.path == '/$_token.mpd';
+      final path = request.uri.path;
+      final token = path.startsWith('/') && path.endsWith('.mpd')
+          ? path.substring(1, path.length - 4)
+          : '';
+      final content = token.isEmpty ? null : _docs[token];
       final remoteOk =
           request.connectionInfo?.remoteAddress.isLoopback ?? false;
 
@@ -80,7 +90,7 @@ class LocalServer {
       } else if (method != 'GET' && method != 'HEAD') {
         res.statusCode = HttpStatus.methodNotAllowed;
         res.headers.set(HttpHeaders.allowHeader, 'GET, HEAD');
-      } else if (!okPath || _currentMpdContent == null) {
+      } else if (content == null) {
         res.statusCode = HttpStatus.notFound;
       } else {
         res.statusCode = HttpStatus.ok;
@@ -90,7 +100,7 @@ class LocalServer {
           charset: 'utf-8',
         );
         res.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
-        if (method == 'GET') res.write(_currentMpdContent);
+        if (method == 'GET') res.write(content);
       }
     } catch (e) {
       res.statusCode = HttpStatus.internalServerError;

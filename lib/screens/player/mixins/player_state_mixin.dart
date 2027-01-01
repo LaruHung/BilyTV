@@ -44,7 +44,7 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   bool showSettingsPanel = false;
   SettingsMenuType settingsMenuType = SettingsMenuType.main;
   Timer? hideTimer;
-  int focusedButtonIndex = 0; // 0=Play, 1=Settings, 2=Playlist, 3=More
+  int focusedButtonIndex = 0; // 0=選集 1=UP主 2=相關影片 3=評論 4=設定 5=點讚
   int focusedSettingIndex = 0;
 
   // 解析度
@@ -68,6 +68,7 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   bool showUpPanel = false;
   bool showRelatedPanel = false;
   bool showActionButtons = false;
+  bool showCommentPanel = false; // 評論模式：影片縮到上方 1/3
 
   // 進度條聚焦模式
   Duration? previewPosition; // 拖動預覽位置

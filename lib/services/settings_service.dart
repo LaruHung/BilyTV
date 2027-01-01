@@ -166,6 +166,23 @@ class SettingsService {
     }
   }
 
+  // 影片預覽：0=關 1=縮圖輪播 2=影片（預設關）
+  static const String _previewModeKey = 'preview_mode';
+  static const List<int> previewModeOptions = [0, 1, 2];
+
+  static int get previewMode {
+    final v = _prefs?.getInt(_previewModeKey) ?? 0;
+    return previewModeOptions.contains(v) ? v : 0;
+  }
+
+  static Future<void> setPreviewMode(int v) async {
+    await init();
+    await _prefs!.setInt(_previewModeKey, v);
+  }
+
+  static String previewModeLabel(int v) =>
+      v == 1 ? '縮圖輪播' : (v == 2 ? '影片' : '關');
+
   // 音量平衡：依 B 站響度資料把過響的影片調小（只調小，不放大）
   static const String _volumeBalanceKey = 'volume_balance';
 

@@ -10,6 +10,7 @@ import '../../../services/bilibili_api.dart';
 import '../../../services/settings_service.dart';
 import '../../../services/mpd_generator.dart';
 import '../../../services/local_server.dart';
+import '../../../services/preview_service.dart';
 import '../../../services/player_headers.dart';
 import '../../../services/api/videoshot_api.dart';
 import '../widgets/settings_panel.dart';
@@ -326,6 +327,9 @@ mixin PlayerActionMixin on PlayerStateMixin {
 
   Future<void> initializePlayer() async {
     if (!mounted || _playerReleased) return;
+    // 先讓卡片預覽的播放器釋放完（解碼器不並存）
+    await PreviewService.instance.stop();
+    if (!mounted || _playerReleased) return;
     final gen = ++_openGeneration;
     final bvid = widget.video.bvid;
 
@@ -562,9 +566,17 @@ mixin PlayerActionMixin on PlayerStateMixin {
       onVideoComplete();
     }
 
-    // 觸發重繪以更新 UI (進度條等)
+    // 觸發重繪以更新 UI (進度條等)。
+    // 評論模式下畫面上沒有進度相關元件，只在播放／緩衝狀態改變時重繪，避免每 0.1 秒重排評論。
+    if (showCommentPanel) {
+      final key = value.isPlaying.hashCode ^ (value.isBuffering ? 2 : 0);
+      if (key == _lastCommentModeState) return;
+      _lastCommentModeState = key;
+    }
     setState(() {});
   }
+
+  int _lastCommentModeState = -1;
 
   /// 清理播放器監聽器
   void cancelPlayerListeners() {
@@ -1295,6 +1307,24 @@ mixin PlayerActionMixin on PlayerStateMixin {
         isLoading = false;
       });
     }
+  }
+
+  /// 進入評論模式：影片縮到上方 1/3 繼續播，彈幕與控制列暫時隱藏
+  void openCommentPanel() {
+    if (aid == null) return;
+    hideTimer?.cancel();
+    setState(() {
+      showCommentPanel = true;
+      showControls = false;
+    });
+  }
+
+  void closeCommentPanel() {
+    setState(() {
+      showCommentPanel = false;
+      showControls = true;
+    });
+    startHideTimer();
   }
 
   /// 播放中切換自動連播（與全域設定同一個值）

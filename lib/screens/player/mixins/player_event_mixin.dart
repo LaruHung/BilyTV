@@ -41,6 +41,12 @@ mixin PlayerEventMixin on PlayerActionMixin {
       return;
     }
 
+    // 關閉評論面板
+    if (showCommentPanel) {
+      closeCommentPanel();
+      return;
+    }
+
     // 關閉 UP主面板
     if (showUpPanel) {
       setState(() {
@@ -167,6 +173,16 @@ mixin PlayerEventMixin on PlayerActionMixin {
       }
     }
 
+    // 評論面板：返回鍵關閉，其餘按鍵交給面板
+    if (showCommentPanel) {
+      if (PlayerFocusHandler.isBackKey(event) && event is KeyDownEvent) {
+        backKeyJustHandled = true;
+        closeCommentPanel();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
     // UP主面板返回處理
     if (showUpPanel) {
       if (PlayerFocusHandler.isBackKey(event) && event is KeyDownEvent) {
@@ -223,7 +239,7 @@ mixin PlayerEventMixin on PlayerActionMixin {
     final nav = PlayerFocusHandler.handleControlsNavigation(
       event,
       currentIndex: focusedButtonIndex,
-      maxIndex: 4,
+      maxIndex: 5,
       onSelect: _activateControlButton,
       onHide: () => setState(() => showControls = false),
     );
@@ -269,13 +285,16 @@ mixin PlayerEventMixin on PlayerActionMixin {
           hideTimer?.cancel();
         });
         break;
-      case 3: // 設定
+      case 3: // 評論
+        openCommentPanel();
+        break;
+      case 4: // 設定
         setState(() {
           showSettingsPanel = true;
           hideTimer?.cancel();
         });
         break;
-      case 4: // 點贊/投幣/收藏
+      case 5: // 點贊/投幣/收藏
         setState(() {
           showActionButtons = !showActionButtons;
         });

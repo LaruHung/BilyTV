@@ -216,13 +216,19 @@ class ControlsOverlay extends StatelessWidget {
                     // 設定 (原 index 4 → 現 index 3)
                     _buildControlButton(
                       index: 3,
+                      label: '評論',
+                      onTap: () {},
+                    ),
+                    const SizedBox(width: 16),
+                    _buildControlButton(
+                      index: 4,
                       label: '設定',
                       onTap: onSettings,
                     ),
                     const SizedBox(width: 16),
                     // 點贊/投幣/收藏 (原 index 5 → 現 index 4)
                     _buildControlButton(
-                      index: 4,
+                      index: 5,
                       icon: Icons.thumb_up_outlined,
                       onTap: () {},
                     ),

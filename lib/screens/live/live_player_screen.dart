@@ -7,6 +7,7 @@ import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/settings_service.dart';
+import '../../services/preview_service.dart';
 import '../../services/api/live_api.dart';
 import '../../services/live_socket_service.dart';
 import '../../widgets/time_display.dart';
@@ -227,6 +228,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
   }
 
   Future<void> _initializePlayer({int? qn, int? lineIndex}) async {
+    // 先讓卡片預覽的播放器釋放完（解碼器不並存）
+    await PreviewService.instance.stop();
+    if (!mounted) return;
     if (!mounted) return;
     final gen = ++_playerGeneration;
     // 上一次開流若還沒初始化完，直接釋放它（正在播放的 _controller 不動）

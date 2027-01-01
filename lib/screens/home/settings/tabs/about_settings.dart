@@ -109,7 +109,8 @@ class _AboutSettingsState extends State<AboutSettings> {
           child: Text(
             'BilyTV 修改自 Hyper-Beast/BiliTV（MIT License，原作者 kirin）\n'
             '本版重點：安全強化、程式啟動輕量化、針對低階硬體優化\n'
-            '與原作者及 bilibili 官方無關',
+            '與原作者及 bilibili 官方無關\n'
+            '搜尋繁簡轉換表取自 OpenCC（Apache License 2.0）',
             style: TextStyle(color: Colors.white38, fontSize: 13, height: 1.5),
           ),
         ),
