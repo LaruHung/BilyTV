@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'http_timeout.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -28,7 +28,7 @@ class VideoshotApi {
         '${BaseApi.apiBase}/x/player/videoshot',
       ).replace(queryParameters: params);
 
-      final response = await http.get(uri, headers: BaseApi.getHeaders());
+      final response = await apiGet(uri, headers: BaseApi.getHeaders());
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
@@ -61,7 +61,7 @@ class VideoshotApi {
     if (data.pvdataUrl == null) return;
 
     try {
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(data.pvdataUrl!),
         headers: BaseApi.getHeaders(),
       );

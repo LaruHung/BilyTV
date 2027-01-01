@@ -6,6 +6,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/settings_service.dart';
 import '../../services/api/live_api.dart';
 import '../../services/live_socket_service.dart';
 import '../../widgets/time_display.dart';
@@ -428,6 +429,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         controller.dispose();
         return;
       }
+
+      // 音量平衡：直播沒有響度資料，開啟時固定降 6dB（約一半音量）
+      controller.setVolume(SettingsService.volumeBalance ? 0.5 : 1.0);
 
       // 新的好了：換上去，再釋放舊的
       final oldController = _controller;

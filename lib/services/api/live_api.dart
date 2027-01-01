@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'http_timeout.dart';
 import '../auth_service.dart';
 import 'base_api.dart';
 import 'package:bili_tv_app/services/app_log.dart';
@@ -11,7 +11,7 @@ class LiveApi {
     try {
       final url =
           'https://api.live.bilibili.com/room/v1/Room/get_info?room_id=$roomId';
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(url),
         headers: BaseApi.getHeaders(),
       );
@@ -38,7 +38,7 @@ class LiveApi {
       final url =
           'https://api.live.bilibili.com/xlive/web-room/v1/playUrl/playUrl?cid=$roomId&qn=$qn&platform=web&https_url_req=1&ptype=16';
 
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(url),
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -64,7 +64,7 @@ class LiveApi {
       final headers = BaseApi.getHeaders(withCookie: true);
       headers['Referer'] = 'https://live.bilibili.com/$roomId';
 
-      final response = await http.get(Uri.parse(url), headers: headers);
+      final response = await apiGet(Uri.parse(url), headers: headers);
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
         if (json['code'] == 0) {
@@ -87,7 +87,7 @@ class LiveApi {
       final headers = BaseApi.getHeaders(withCookie: true);
       headers['Referer'] = 'https://live.bilibili.com/$roomId';
 
-      final response = await http.get(Uri.parse(url), headers: headers);
+      final response = await apiGet(Uri.parse(url), headers: headers);
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
         if (json['code'] == 0) {
@@ -124,7 +124,7 @@ class LiveApi {
         final url =
             'https://api.live.bilibili.com/room/v3/area/getRoomList?parent_area_id=$parentId&area_id=$areaId&sort_type=online&page=$page&page_size=$pageSize';
 
-        final response = await http.get(
+        final response = await apiGet(
           Uri.parse(url),
           headers: BaseApi.getHeaders(),
         );
@@ -139,7 +139,7 @@ class LiveApi {
         final url =
             'https://api.live.bilibili.com/room/v1/Area/getListByAreaID?areaId=$areaId&sort=online&pageSize=$pageSize&page=$page&parent_area_id=$parentId';
 
-        final response = await http.get(
+        final response = await apiGet(
           Uri.parse(url),
           headers: BaseApi.getHeaders(),
         );
@@ -190,7 +190,7 @@ class LiveApi {
     };
     for (final e in sources.entries) {
       try {
-        final response = await http.get(
+        final response = await apiGet(
           Uri.parse(e.value),
           headers: {
             ...BaseApi.getHeaders(withCookie: true),
@@ -231,7 +231,7 @@ class LiveApi {
   static Future<Map<String, dynamic>?> getRelation(int fid) async {
     try {
       final url = 'https://api.bilibili.com/x/relation?fid=$fid';
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(url),
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -260,7 +260,7 @@ class LiveApi {
         'csrf': AuthService.biliJct ?? '',
       };
 
-      final response = await http.post(
+      final response = await apiPost(
         Uri.parse(url),
         headers: BaseApi.getHeaders(withCookie: true),
         body: body,

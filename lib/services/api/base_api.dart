@@ -1,6 +1,7 @@
 import '../app_log.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'http_timeout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../auth_service.dart';
 
@@ -153,7 +154,7 @@ class BaseApi {
     }
 
     try {
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse('$apiBase/x/web-interface/nav'),
         headers: getHeaders(withCookie: true),
       );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../services/settings_service.dart';
 
 enum SettingsMenuType { main, quality, danmaku, speed }
 
@@ -181,6 +182,13 @@ class _SettingsPanelState extends State<SettingsPanel> {
           value: '${widget.playbackSpeed}x',
           onTap: () => widget.onNavigate(SettingsMenuType.speed, 0),
         ),
+        _buildSettingItem(
+          index: 3,
+          icon: Icons.playlist_play,
+          title: '自動連播',
+          value: SettingsService.autoPlay ? '開' : '關',
+          onTap: () {},
+        ),
       ],
     );
   }
@@ -333,7 +341,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
                   ],
                 ),
               ),
-              if (widget.menuType == SettingsMenuType.main && index > 0)
+              if (widget.menuType == SettingsMenuType.main &&
+                  (index == 1 || index == 2))
                 Icon(
                   Icons.chevron_right,
                   color: Colors.white.withValues(alpha: 0.5),

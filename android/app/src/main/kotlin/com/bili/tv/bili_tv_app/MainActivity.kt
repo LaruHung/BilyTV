@@ -6,16 +6,43 @@ import io.flutter.embedding.engine.FlutterEngine
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.MethodChannel
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
 
 class MainActivity : FlutterActivity() {
     private val CODEC_CHANNEL = "com.bili.tv/codec"
     // BilyTV 自動更新（下載與驗證在 Dart；此處只做 APK 檢查與系統安裝）
     private val UPDATE_CHANNEL = "io.github.laruhung.bilytv/update"
     private var updateChannel: MethodChannel? = null
+    // 語音搜尋：呼叫系統語音辨識（不需要麥克風權限，錄音由系統處理）
+    private val SPEECH_CHANNEL = "io.github.laruhung.bilytv/speech"
+    private val SPEECH_REQUEST = 7301
+    private var speechResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         setupUpdateChannel(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method != "listen") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            speechResult?.success(null)
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-TW")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "請說出要搜尋的內容")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            try {
+                speechResult = result
+                startActivityForResult(intent, SPEECH_REQUEST)
+            } catch (e: ActivityNotFoundException) {
+                speechResult = null
+                result.error("UNSUPPORTED", "no speech recognizer", null)
+            }
+        }
 
         // 编码器检测 Channel
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CODEC_CHANNEL).setMethodCallHandler { call, result ->
@@ -76,6 +103,15 @@ class MainActivity : FlutterActivity() {
                 result.error("UPDATE_ERROR", e.javaClass.simpleName + ": " + (e.message ?: ""), null)
             }
         }
+    }
+
+    @Deprecated("FlutterActivity still routes results here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != SPEECH_REQUEST) return
+        val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        speechResult?.success(if (resultCode == RESULT_OK) text else null)
+        speechResult = null
     }
 
     override fun onDestroy() {

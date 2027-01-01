@@ -137,6 +137,45 @@ class SettingsService {
     await _prefs!.setBool(_autoPlayKey, value);
   }
 
+  // 預設畫質（上限）。值為 B 站 qn：127=最高、120=4K、112=1080P 高碼率、80=1080P、64=720P
+  static const String _maxQualityKey = 'max_quality';
+  static const List<int> maxQualityOptions = [127, 120, 112, 80, 64];
+
+  static int get maxQuality {
+    final v = _prefs?.getInt(_maxQualityKey) ?? 80;
+    return maxQualityOptions.contains(v) ? v : 80;
+  }
+
+  static Future<void> setMaxQuality(int qn) async {
+    await init();
+    await _prefs!.setInt(_maxQualityKey, qn);
+  }
+
+  static String maxQualityLabel(int qn) {
+    switch (qn) {
+      case 127:
+        return '最高';
+      case 120:
+        return '4K';
+      case 112:
+        return '1080P 高碼率';
+      case 64:
+        return '720P';
+      default:
+        return '1080P';
+    }
+  }
+
+  // 音量平衡：依 B 站響度資料把過響的影片調小（只調小，不放大）
+  static const String _volumeBalanceKey = 'volume_balance';
+
+  static bool get volumeBalance => _prefs?.getBool(_volumeBalanceKey) ?? false;
+
+  static Future<void> setVolumeBalance(bool value) async {
+    await init();
+    await _prefs!.setBool(_volumeBalanceKey, value);
+  }
+
   // 啟動動畫設定
   static const String _splashAnimationKey = 'splash_animation';
 

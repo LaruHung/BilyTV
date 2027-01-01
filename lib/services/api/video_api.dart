@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'http_timeout.dart';
+import '../../utils/t2s.dart';
 import 'base_api.dart';
 import '../app_log.dart';
 import 'sign_utils.dart';
@@ -15,7 +16,7 @@ class VideoApi {
         '${BaseApi.apiBase}/x/web-interface/popular',
       ).replace(queryParameters: {'pn': page.toString(), 'ps': '20'});
 
-      final response = await http.get(uri, headers: BaseApi.getHeaders());
+      final response = await apiGet(uri, headers: BaseApi.getHeaders());
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
@@ -53,7 +54,7 @@ class VideoApi {
         '${BaseApi.apiBase}/x/web-interface/wbi/index/top/feed/rcmd',
       ).replace(queryParameters: params);
 
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -90,7 +91,7 @@ class VideoApi {
             },
           );
 
-      final response = await http.get(uri, headers: BaseApi.getHeaders());
+      final response = await apiGet(uri, headers: BaseApi.getHeaders());
       final json = BaseApi.okJson('getRegionVideos', response);
       if (json != null && json['data'] is Map) {
         final archives = json['data']['archives'] as List? ?? [];
@@ -121,7 +122,7 @@ class VideoApi {
     final mid = AuthService.mid;
     if (!AuthService.isLoggedIn || mid == null) return [];
     try {
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(
           '${BaseApi.apiBase}/x/v3/fav/folder/created/list-all?up_mid=$mid&type=2',
         ),
@@ -155,7 +156,7 @@ class VideoApi {
   }) async {
     if (!AuthService.isLoggedIn) return {'list': <Video>[], 'hasMore': false};
     try {
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(
           '${BaseApi.apiBase}/x/v3/fav/resource/list?media_id=$mediaId&pn=$pn&ps=20&platform=web',
         ),
@@ -218,7 +219,7 @@ class VideoApi {
         '${BaseApi.apiBase}/x/web-interface/history/cursor',
       ).replace(queryParameters: params);
 
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -265,13 +266,13 @@ class VideoApi {
       final uri = Uri.parse('https://s.search.bilibili.com/main/suggest')
           .replace(
             queryParameters: {
-              'term': keyword,
+              'term': toSimplified(keyword),
               'main_ver': 'v1',
               'highlight': '',
             },
           );
 
-      final response = await http.get(uri, headers: BaseApi.getHeaders());
+      final response = await apiGet(uri, headers: BaseApi.getHeaders());
 
       if (response.statusCode == 200) {
         final json = jsonDecode(utf8.decode(response.bodyBytes));
@@ -301,7 +302,8 @@ class VideoApi {
       await BaseApi.ensureWbiKeys();
 
       Map<String, String> params = {
-        'keyword': keyword,
+        // 搜尋框與紀錄保留繁體，送出時才轉簡體
+        'keyword': toSimplified(keyword),
         'search_type': 'video',
         'page': page.toString(),
         'pagesize': '20',
@@ -320,7 +322,7 @@ class VideoApi {
         '${BaseApi.apiBase}/x/web-interface/wbi/search/type',
       ).replace(queryParameters: params);
 
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -343,7 +345,7 @@ class VideoApi {
     try {
       await BaseApi.ensureWbiKeys();
 
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(
           '${BaseApi.apiBase}/x/polymer/web-dynamic/v1/feed/all?type=video&offset=$offset',
         ),
@@ -437,7 +439,7 @@ class VideoApi {
       final uri = Uri.parse(
         '${BaseApi.apiBase}/x/web-interface/archive/related',
       ).replace(queryParameters: {'bvid': bvid});
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -482,7 +484,7 @@ class VideoApi {
       final uri = Uri.parse(
         '${BaseApi.apiBase}/x/space/wbi/arc/search',
       ).replace(queryParameters: params);
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );

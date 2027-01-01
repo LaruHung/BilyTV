@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:async';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import '../../../services/bilibili_api.dart';
 import '../../../services/search_history_service.dart';
 import '../../../widgets/tv_keyboard_button.dart';
@@ -24,6 +26,57 @@ class SearchKeyboardView extends StatefulWidget {
 class _SearchKeyboardViewState extends State<SearchKeyboardView> {
   String _searchText = '';
   List<String> _suggestions = [];
+  Timer? _suggestDebounce;
+  int _suggestSeq = 0;
+  static const _speech = MethodChannel('io.github.laruhung.bilytv/speech');
+
+  @override
+  void dispose() {
+    _suggestDebounce?.cancel();
+    super.dispose();
+  }
+
+  /// 語音輸入：辨識結果只填進搜尋框，按「搜尋」才送出
+  Future<void> _voiceInput() async {
+    try {
+      final text = await _speech.invokeMethod<String>('listen');
+      if (!mounted || text == null || text.trim().isEmpty) return;
+      setState(() => _searchText = text.trim());
+      _fetchSuggestions();
+    } on PlatformException catch (e) {
+      if (e.code == 'UNSUPPORTED') {
+        Fluttertoast.showToast(msg: '這台電視不支援語音');
+      } else {
+        Fluttertoast.showToast(msg: '語音辨識失敗');
+      }
+    }
+  }
+
+  /// 系統鍵盤：開一個臨時輸入框，關閉後把文字帶回搜尋框
+  Future<void> _systemKeyboardInput() async {
+    final controller = TextEditingController(text: _searchText);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF252525),
+        title: const Text('輸入搜尋內容', style: TextStyle(color: Colors.white)),
+        content: SizedBox(
+          width: 480,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            style: const TextStyle(color: Colors.white, fontSize: 22),
+            textInputAction: TextInputAction.done,
+            onSubmitted: (v) => Navigator.of(ctx).pop(v),
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+    if (!mounted || result == null) return;
+    setState(() => _searchText = result.trim());
+    _fetchSuggestions();
+  }
 
   final List<String> _gridKeys = [
     'A',
@@ -84,9 +137,9 @@ class _SearchKeyboardViewState extends State<SearchKeyboardView> {
         _suggestions = [];
       });
     } else if (key == '搜尋') {
-      if (_searchText.trim().isNotEmpty) {
-        SearchHistoryService.add(_searchText.trim());
-      }
+      // 空白不送出
+      if (_searchText.trim().isEmpty) return;
+      SearchHistoryService.add(_searchText.trim());
       widget.onSearch(_searchText);
     } else {
       setState(() {
@@ -96,17 +149,18 @@ class _SearchKeyboardViewState extends State<SearchKeyboardView> {
     }
   }
 
-  Future<void> _fetchSuggestions() async {
+  /// 取搜尋建議：250ms 防抖，並丟掉過期的回應（快速連按時舊結果不蓋新結果）
+  void _fetchSuggestions() {
+    _suggestDebounce?.cancel();
+    final seq = ++_suggestSeq;
     if (_searchText.isEmpty) {
       setState(() => _suggestions = []);
       return;
     }
-
-    final suggestions = await BilibiliApi.getSearchSuggestions(_searchText);
-
-    if (!mounted) return;
-    setState(() {
-      _suggestions = suggestions;
+    _suggestDebounce = Timer(const Duration(milliseconds: 250), () async {
+      final suggestions = await BilibiliApi.getSearchSuggestions(_searchText);
+      if (!mounted || seq != _suggestSeq) return;
+      setState(() => _suggestions = suggestions);
     });
   }
 
@@ -128,7 +182,7 @@ class _SearchKeyboardViewState extends State<SearchKeyboardView> {
           width: 380,
           child: Container(
             color: const Color(0xFF252525),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
             child: FocusTraversalGroup(
               policy: OrderedTraversalPolicy(),
               child: Column(
@@ -159,24 +213,46 @@ class _SearchKeyboardViewState extends State<SearchKeyboardView> {
                     ),
                   ),
                   const SizedBox(height: 15),
-                  // 清空/後退按鈕
+                  // 語音／系統鍵盤／清空／後退
                   SizedBox(
                     height: 48,
                     child: Row(
                       children: [
                         Expanded(
                           child: FocusTraversalOrder(
-                            order: const NumericFocusOrder(1.0),
+                            order: const NumericFocusOrder(0.8),
                             child: TvKeyboardButton(
-                              label: '清空',
-                              onTap: () => _handleKeyboardTap('清空'),
+                              label: '語音',
+                              onTap: _voiceInput,
                               onMoveLeft: () =>
                                   widget.sidebarFocusNode?.requestFocus(),
                               onBack: widget.onBackToHome,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FocusTraversalOrder(
+                            order: const NumericFocusOrder(0.9),
+                            child: TvKeyboardButton(
+                              label: '鍵盤',
+                              onTap: _systemKeyboardInput,
+                              onBack: widget.onBackToHome,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FocusTraversalOrder(
+                            order: const NumericFocusOrder(1.0),
+                            child: TvKeyboardButton(
+                              label: '清空',
+                              onTap: () => _handleKeyboardTap('清空'),
+                              onBack: widget.onBackToHome,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: FocusTraversalOrder(
                             order: const NumericFocusOrder(1.1),

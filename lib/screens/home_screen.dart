@@ -245,6 +245,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
+        // 系統輸入法跳出時不要擠壓整個首頁
+        resizeToAvoidBottomInset: false,
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

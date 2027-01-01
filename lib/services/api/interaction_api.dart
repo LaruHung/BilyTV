@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'http_timeout.dart';
 import 'base_api.dart';
 import 'sign_utils.dart';
 import '../auth_service.dart';
@@ -13,7 +13,7 @@ class InteractionApi {
       final csrf = AuthService.biliJct ?? '';
       if (csrf.isEmpty) return false;
 
-      final response = await http.post(
+      final response = await apiPost(
         Uri.parse('${BaseApi.apiBase}/x/web-interface/archive/like'),
         headers: {
           ...BaseApi.getHeaders(withCookie: true),
@@ -39,7 +39,7 @@ class InteractionApi {
       final uri = Uri.parse(
         '${BaseApi.apiBase}/x/web-interface/archive/has/like',
       ).replace(queryParameters: {'aid': aid.toString()});
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -78,7 +78,7 @@ class InteractionApi {
 
       final uri = Uri.parse('https://app.bilibili.com/x/v2/view/coin/add');
 
-      final response = await http.post(
+      final response = await apiPost(
         uri,
         headers: {
           'User-Agent':
@@ -109,7 +109,7 @@ class InteractionApi {
       final uri = Uri.parse(
         '${BaseApi.apiBase}/x/web-interface/archive/coins',
       ).replace(queryParameters: {'aid': aid.toString()});
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -142,7 +142,7 @@ class InteractionApi {
       final addIds = favorite ? folderId.toString() : '';
       final delIds = favorite ? '' : folderId.toString();
 
-      final response = await http.post(
+      final response = await apiPost(
         Uri.parse('${BaseApi.apiBase}/x/v3/fav/resource/deal'),
         headers: {
           ...BaseApi.getHeaders(withCookie: true),
@@ -171,7 +171,7 @@ class InteractionApi {
       final uri = Uri.parse(
         '${BaseApi.apiBase}/x/v3/fav/folder/created/list-all',
       ).replace(queryParameters: {'up_mid': mid.toString()});
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -198,7 +198,7 @@ class InteractionApi {
       final uri = Uri.parse(
         '${BaseApi.apiBase}/x/v2/fav/video/favoured',
       ).replace(queryParameters: {'aid': aid.toString()});
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -225,7 +225,7 @@ class InteractionApi {
       final csrf = AuthService.biliJct ?? '';
       if (csrf.isEmpty) return false;
 
-      final response = await http.post(
+      final response = await apiPost(
         Uri.parse('${BaseApi.apiBase}/x/relation/modify'),
         headers: {
           ...BaseApi.getHeaders(withCookie: true),
@@ -251,7 +251,7 @@ class InteractionApi {
       final uri = Uri.parse(
         '${BaseApi.apiBase}/x/relation',
       ).replace(queryParameters: {'fid': mid.toString()});
-      final response = await http.get(
+      final response = await apiGet(
         uri,
         headers: BaseApi.getHeaders(withCookie: true),
       );

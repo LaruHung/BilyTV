@@ -105,6 +105,29 @@ mixin PlayerEventMixin on PlayerActionMixin {
       return KeyEventResult.ignored;
     }
 
+    // 遙控器媒體鍵：任何畫面狀態下都直接控制播放
+    final k = event.logicalKey;
+    if (event is KeyDownEvent &&
+        (k == LogicalKeyboardKey.mediaPlayPause ||
+            k == LogicalKeyboardKey.mediaPlay ||
+            k == LogicalKeyboardKey.mediaPause)) {
+      final playing = videoController?.value.isPlaying ?? false;
+      if (k == LogicalKeyboardKey.mediaPlayPause ||
+          (k == LogicalKeyboardKey.mediaPlay && !playing) ||
+          (k == LogicalKeyboardKey.mediaPause && playing)) {
+        togglePlayPause();
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaFastForward) {
+      seekForward();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaRewind) {
+      seekBackward();
+      return KeyEventResult.handled;
+    }
+
     // 設定面板
     if (showSettingsPanel) {
       if (PlayerFocusHandler.isBackKey(event) && event is KeyDownEvent) {
@@ -397,6 +420,8 @@ mixin PlayerEventMixin on PlayerActionMixin {
             settingsMenuType = SettingsMenuType.speed;
             focusedSettingIndex = 0;
           });
+        } else if (focusedSettingIndex == 3) {
+          toggleAutoPlay();
         }
       } else if (settingsMenuType == SettingsMenuType.danmaku) {
         adjustDanmakuSetting(1);
@@ -432,7 +457,7 @@ mixin PlayerEventMixin on PlayerActionMixin {
   int _getSettingsMaxIndex() {
     switch (settingsMenuType) {
       case SettingsMenuType.main:
-        return 2;
+        return 3;
       case SettingsMenuType.danmaku:
         return 6;
       case SettingsMenuType.speed:

@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'http_timeout.dart';
 import 'base_api.dart';
 import 'sign_utils.dart';
 import '../auth_service.dart';
@@ -12,7 +12,7 @@ class AuthApi {
     final generation = AuthService.generation; // 帳號切換後的晚到回應會被丟棄
 
     try {
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse('${BaseApi.apiBase}/x/web-interface/nav'),
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -55,7 +55,7 @@ class AuthApi {
         '${BaseApi.passportBase}/x/passport-tv-login/qrcode/auth_code',
       );
 
-      final response = await http.post(uri, body: params);
+      final response = await apiPost(uri, body: params);
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);
@@ -86,7 +86,7 @@ class AuthApi {
         '${BaseApi.passportBase}/x/passport-tv-login/qrcode/poll',
       );
 
-      final response = await http.post(uri, body: params);
+      final response = await apiPost(uri, body: params);
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body);

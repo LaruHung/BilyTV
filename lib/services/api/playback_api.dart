@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'http_timeout.dart';
 import 'base_api.dart';
 import 'sign_utils.dart';
 import '../auth_service.dart';
@@ -21,7 +22,7 @@ class PlaybackApi {
         '🎬 [API] getVideoInfo headers: ${headers['Cookie'] != null ? 'Cookie present' : 'NO COOKIE'}',
       );
 
-      final response = await http.get(Uri.parse(url), headers: headers);
+      final response = await apiGet(Uri.parse(url), headers: headers);
       if (BaseApi.okJson('getVideoInfo', response) == null) {
         // 失敗已記錄（只記 HTTP 狀態與錯誤碼）
       }
@@ -42,7 +43,7 @@ class PlaybackApi {
     try {
       final url = 'https://api.bilibili.com/x/web-interface/view?bvid=$bvid';
 
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(url),
         headers: BaseApi.getHeaders(),
       );
@@ -82,6 +83,8 @@ class PlaybackApi {
         'fnver': '0',
         'fourk': '1',
       };
+      // 音量平衡：只有開啟時才要求響度資訊，關閉時請求與 v5 相同
+      if (SettingsService.volumeBalance) params['voice_balance'] = '1';
 
       final signedParams = SignUtils.signWithWbi(
         params,
@@ -91,9 +94,9 @@ class PlaybackApi {
       final queryString = signedParams.entries
           .map((e) => '${e.key}=${Uri.encodeComponent(e.value)}')
           .join('&');
-      final url = 'https://api.bilibili.com/x/player/playurl?$queryString';
+      final url = 'https://api.bilibili.com/x/player/wbi/playurl?$queryString';
 
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(url),
         headers: BaseApi.getHeaders(withCookie: true),
       );
@@ -135,13 +138,14 @@ class PlaybackApi {
               final targetQn = qn;
               var candidateVideos = videosByQuality[targetQn];
               if (candidateVideos == null || candidateVideos.isEmpty) {
-                final sortedQualities = videosByQuality.keys.toList()
-                  ..sort(
-                    (a, b) =>
-                        (b - targetQn).abs().compareTo((a - targetQn).abs()),
-                  );
-                if (sortedQualities.isNotEmpty) {
-                  candidateVideos = videosByQuality[sortedQualities.first];
+                // 取「不超過目標的最高畫質」；全部都高於目標時取最低的
+                final keys = videosByQuality.keys.toList()..sort();
+                final notAbove = keys.where((k) => k <= targetQn).toList();
+                if (keys.isNotEmpty) {
+                  candidateVideos =
+                      videosByQuality[notAbove.isNotEmpty
+                          ? notAbove.last
+                          : keys.first];
                 }
               }
               candidateVideos ??= videos;
@@ -150,7 +154,6 @@ class PlaybackApi {
 
               // 獲取硬體解碼器支援列表
               final hwDecoders = await CodecService.getHardwareDecoders();
-              final hasAv1Hw = hwDecoders.contains('av1');
               final hasHevcHw = hwDecoders.contains('hevc');
               final hasAvcHw = hwDecoders.contains('avc');
 
@@ -173,15 +176,8 @@ class PlaybackApi {
                     return codecs.startsWith(userCodec.prefix);
                   }, orElse: () => null);
                 } else {
-                  // 使用者設定是"自動"，智慧選硬解最優: AV1 > HEVC > AVC
-                  if (hasAv1Hw) {
-                    selectedVideo = candidateVideos.firstWhere((v) {
-                      final codecs = v['codecs'] as String? ?? '';
-                      return codecs.startsWith('av01');
-                    }, orElse: () => null);
-                  }
-
-                  if (selectedVideo == null && hasHevcHw) {
+                  // 使用者設定是"自動"：HEVC > AVC（AV1 暫不自動選用）
+                  if (hasHevcHw) {
                     selectedVideo = candidateVideos.firstWhere((v) {
                       final codecs = v['codecs'] as String? ?? '';
                       return codecs.startsWith('hev') ||
@@ -216,14 +212,16 @@ class PlaybackApi {
               }
 
               if (videoUrl != null) {
+                final selectedId = selectedVideo['id'] as int? ?? qn;
                 return {
                   'url': videoUrl,
                   'audioUrl': audioUrl,
                   'qualities': qualities,
-                  'currentQuality': data['quality'] ?? qn,
+                  'currentQuality': selectedId,
                   'isDash': isDash,
                   'codec': selectedCodec,
-                  'dashData': data['dash'],
+                  'dashData': _capDash(dash, selectedId, selectedCodec),
+                  'volume': data['volume'],
                 };
               }
             }
@@ -231,6 +229,18 @@ class PlaybackApi {
             final durls = data['durl'] as List;
             if (durls.isNotEmpty) {
               videoUrl = durls[0]['url'];
+            }
+            if (videoUrl != null) {
+              return {
+                'url': videoUrl,
+                'audioUrl': null,
+                'qualities': qualities,
+                'currentQuality': data['quality'] ?? qn,
+                'isDash': false,
+                'codec': '',
+                'dashData': null,
+                'volume': data['volume'],
+              };
             }
           }
         } else {
@@ -250,12 +260,39 @@ class PlaybackApi {
     return null;
   }
 
+  /// 編碼家族：hev1／hvc1 視為同一種。
+  static String _codecFamily(String codecs) {
+    if (codecs.startsWith('hev') || codecs.startsWith('hvc')) return 'hevc';
+    if (codecs.startsWith('avc')) return 'avc';
+    if (codecs.startsWith('av01')) return 'av1';
+    if (codecs.startsWith('dvh') || codecs.startsWith('dva')) return 'dolby';
+    return codecs;
+  }
+
+  /// 只留「所選編碼、畫質不超過所選」的影片軌，讓播放器不會自行升到更高畫質；
+  /// 網路慢時仍可往下降。HDR／杜比（id ≥ 125）不和一般畫質混放。
+  static Map<String, dynamic> _capDash(
+    Map<String, dynamic> dash,
+    int selectedId,
+    String selectedCodec,
+  ) {
+    final family = _codecFamily(selectedCodec);
+    final videos = (dash['video'] as List? ?? []).where((v) {
+      final id = v['id'] as int? ?? 0;
+      final fam = _codecFamily(v['codecs'] as String? ?? '');
+      if (fam != family) return false;
+      if (selectedId >= 125) return id == selectedId;
+      return id <= selectedId && id < 125;
+    }).toList();
+    return Map<String, dynamic>.from(dash)..['video'] = videos;
+  }
+
   /// 獲取彈幕資料 (XML 格式，支援 deflate/gzip/raw)
   static Future<List<Map<String, dynamic>>> getDanmaku(int cid) async {
     try {
       final url = 'https://comment.bilibili.com/$cid.xml';
 
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(url),
         headers: {
           'User-Agent':
@@ -371,7 +408,7 @@ class PlaybackApi {
     try {
       final url =
           'https://api.bilibili.com/x/player/online/total?aid=$aid&cid=$cid';
-      final response = await http.get(
+      final response = await apiGet(
         Uri.parse(url),
         headers: BaseApi.getHeaders(withCookie: true),
       );

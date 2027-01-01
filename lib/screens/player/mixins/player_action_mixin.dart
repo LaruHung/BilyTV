@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -7,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../models/video.dart' as models;
 import '../../../services/bilibili_api.dart';
 import '../../../services/settings_service.dart';
-import '../../../services/auth_service.dart';
 import '../../../services/mpd_generator.dart';
 import '../../../services/local_server.dart';
 import '../../../services/player_headers.dart';
@@ -173,7 +173,6 @@ mixin PlayerActionMixin on PlayerStateMixin {
     required int targetCid,
     required int qn,
     required int fallbackQuality,
-    bool vipUpgrade = false,
     bool replaceQualities = true,
   }) async {
     String? lastError;
@@ -181,46 +180,13 @@ mixin PlayerActionMixin on PlayerStateMixin {
     codecLoop:
     for (final tryCodec in _codecFallbackList()) {
       // 1. 先用指定畫質請求，拿到影片實際支援的畫質列表
-      var playInfo = await BilibiliApi.getVideoPlayUrl(
+      final playInfo = await BilibiliApi.getVideoPlayUrl(
         bvid: widget.video.bvid,
         cid: targetCid,
         qn: qn,
         forceCodec: tryCodec,
       );
       if (_isOpenStale(gen)) return false;
-
-      // 2. 智慧升級 (僅初次載入、僅 VIP)：有更高畫質就改請求最高畫質
-      if (vipUpgrade &&
-          AuthService.isVip &&
-          playInfo != null &&
-          playInfo['error'] == null &&
-          playInfo['qualities'] != null) {
-        final supportedQns = (playInfo['qualities'] as List)
-            .map((e) => e['qn'] as int)
-            .toList();
-        if (supportedQns.isNotEmpty) {
-          final maxQn = supportedQns.reduce(
-            (curr, next) => curr > next ? curr : next,
-          );
-          final currentQn = playInfo['currentQuality'] as int? ?? 0;
-          if (maxQn > currentQn) {
-            AppLog.d(
-              '🎬 [SmartQuality] VIP detected. Upgrading from $currentQn to $maxQn',
-            );
-            final upgradePlayInfo = await BilibiliApi.getVideoPlayUrl(
-              bvid: widget.video.bvid,
-              cid: targetCid,
-              qn: maxQn, // 精確請求最高畫質
-              forceCodec: tryCodec,
-            );
-            if (_isOpenStale(gen)) return false;
-            // 升級請求成功才採用
-            if (upgradePlayInfo != null && upgradePlayInfo['error'] == null) {
-              playInfo = upgradePlayInfo;
-            }
-          }
-        }
-      }
 
       if (playInfo == null) {
         lastError = '解析播放地址失敗';
@@ -329,11 +295,29 @@ mixin PlayerActionMixin on PlayerStateMixin {
       }
       currentQuality = playInfo['currentQuality'] ?? fallbackQuality;
       currentCodec = playInfo['codec'] ?? '';
+      _applyVolumeBalance(ready, playInfo['volume']);
       _setupPlayerListeners();
       return true;
     }
 
     throw _OpenStreamException(lastError ?? '影片載入失敗');
+  }
+
+  /// 音量平衡：把響度高於 -20 LUFS 的影片調小（只調小）。
+  /// 沒有響度資料時固定降 6dB。關閉時維持原音量。
+  void _applyVolumeBalance(VideoPlayerController c, dynamic volume) {
+    if (!SettingsService.volumeBalance) {
+      c.setVolume(1.0);
+      return;
+    }
+    double db = -6.0;
+    if (volume is Map) {
+      final m = volume['measured_i'];
+      if (m is num && m != 0) {
+        db = (-20.0 - m.toDouble()).clamp(-20.0, 0.0);
+      }
+    }
+    c.setVolume(math.pow(10, db / 20).toDouble());
   }
 
   String _openErrorText(Object e) => e is _OpenStreamException
@@ -427,7 +411,11 @@ mixin PlayerActionMixin on PlayerStateMixin {
                   'pic': v.pic,
                   'duration': v.duration,
                   'pubdate': v.pubdate,
-                  'owner': {'name': v.ownerName, 'face': v.ownerFace},
+                  'owner': {
+                    'name': v.ownerName,
+                    'face': v.ownerFace,
+                    'mid': v.ownerMid,
+                  },
                   'stat': {'view': v.view},
                 },
               )
@@ -438,9 +426,8 @@ mixin PlayerActionMixin on PlayerStateMixin {
       final opened = await _openStream(
         gen: gen,
         targetCid: cid!,
-        qn: currentQuality,
+        qn: SettingsService.maxQuality,
         fallbackQuality: 80,
-        vipUpgrade: true,
       );
       if (!opened) return;
       final controller = videoController!;
@@ -824,6 +811,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
           pic: nextVideo['pic'] ?? '',
           ownerName: nextVideo['owner']?['name'] ?? '',
           ownerFace: nextVideo['owner']?['face'] ?? '',
+          ownerMid: nextVideo['owner']?['mid'] ?? 0,
           duration: nextVideo['duration'] ?? 0,
           pubdate: nextVideo['pubdate'] ?? 0,
           view: nextVideo['stat']?['view'] ?? 0,
@@ -1309,6 +1297,12 @@ mixin PlayerActionMixin on PlayerStateMixin {
     }
   }
 
+  /// 播放中切換自動連播（與全域設定同一個值）
+  Future<void> toggleAutoPlay() async {
+    await SettingsService.setAutoPlay(!SettingsService.autoPlay);
+    if (mounted) setState(() {});
+  }
+
   void activateSetting() {
     if (settingsMenuType == SettingsMenuType.main) {
       switch (focusedSettingIndex) {
@@ -1326,6 +1320,9 @@ mixin PlayerActionMixin on PlayerStateMixin {
             settingsMenuType = SettingsMenuType.speed;
             focusedSettingIndex = 0;
           });
+          break;
+        case 3:
+          toggleAutoPlay();
           break;
       }
     } else if (settingsMenuType == SettingsMenuType.danmaku) {

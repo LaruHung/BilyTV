@@ -88,6 +88,32 @@ class _PlaybackSettingsState extends State<PlaybackSettings> {
           },
         ),
         const SizedBox(height: 16),
+        SettingDropdownRow<int>(
+          label: '預設畫質',
+          subtitle: '播放時的畫質上限；網路慢時會自動往下降',
+          value: SettingsService.maxQuality,
+          items: SettingsService.maxQualityOptions,
+          itemLabel: SettingsService.maxQualityLabel,
+          sidebarFocusNode: widget.sidebarFocusNode,
+          onChanged: (qn) async {
+            if (qn != null) {
+              await SettingsService.setMaxQuality(qn);
+              setState(() {});
+            }
+          },
+        ),
+        const SizedBox(height: 16),
+        SettingToggleRow(
+          label: '音量平衡',
+          subtitle: '把特別大聲的影片調小，讓各影片音量接近',
+          value: SettingsService.volumeBalance,
+          sidebarFocusNode: widget.sidebarFocusNode,
+          onChanged: (value) async {
+            await SettingsService.setVolumeBalance(value);
+            setState(() {});
+          },
+        ),
+        const SizedBox(height: 16),
         SettingDropdownRow<VideoCodec>(
           label: '影片解碼器',
           subtitle: '自動=按硬體支援選最優，失敗時降級到其他格式',

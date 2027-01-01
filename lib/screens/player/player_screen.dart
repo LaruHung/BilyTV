@@ -279,9 +279,10 @@ class _PlayerScreenState extends State<PlayerScreen>
               // UP主面板
               if (showUpPanel)
                 UpPanel(
-                  upName: widget.video.ownerName,
-                  upFace: widget.video.ownerFace,
-                  upMid: widget.video.ownerMid,
+                  // 用 API 取得的完整資訊：從搜尋／自動連播進入時列表資料沒有 UP 主 ID
+                  upName: getDisplayVideo().ownerName,
+                  upFace: getDisplayVideo().ownerFace,
+                  upMid: getDisplayVideo().ownerMid,
                   // 先釋放目前的播放器再換頁 (新舊解碼器不並存)
                   onVideoSelect: replaceWithVideo,
                   onClose: () {

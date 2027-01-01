@@ -195,31 +195,31 @@ class ControlsOverlay extends StatelessWidget {
                     // 選集 (原 index 1 → 現 index 0)
                     _buildControlButton(
                       index: 0,
-                      icon: Icons.playlist_play,
+                      label: '選集',
                       onTap: onEpisodes,
                     ),
-                    const SizedBox(width: 24),
+                    const SizedBox(width: 16),
                     // UP主 (原 index 2 → 現 index 1)
                     _buildControlButton(
                       index: 1,
-                      icon: Icons.person,
+                      label: 'UP主',
                       onTap: () {},
                     ),
-                    const SizedBox(width: 24),
+                    const SizedBox(width: 16),
                     // 更多影片 (原 index 3 → 現 index 2)
                     _buildControlButton(
                       index: 2,
-                      icon: Icons.expand_more,
+                      label: '相關影片',
                       onTap: () {},
                     ),
-                    const SizedBox(width: 24),
+                    const SizedBox(width: 16),
                     // 設定 (原 index 4 → 現 index 3)
                     _buildControlButton(
                       index: 3,
-                      icon: Icons.tune,
+                      label: '設定',
                       onTap: onSettings,
                     ),
-                    const SizedBox(width: 24),
+                    const SizedBox(width: 16),
                     // 點贊/投幣/收藏 (原 index 5 → 現 index 4)
                     _buildControlButton(
                       index: 4,
@@ -251,12 +251,16 @@ class ControlsOverlay extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 16),
-                    // 畫質 (純文字)
-                    Text(
-                      currentQuality,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        fontSize: 14,
+                    // 畫質 (純文字；太長時省略)
+                    Flexible(
+                      child: Text(
+                        currentQuality,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.8),
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                   ],
@@ -271,13 +275,18 @@ class ControlsOverlay extends StatelessWidget {
 
   Widget _buildControlButton({
     required int index,
-    required IconData icon,
+    IconData? icon,
+    String? label,
     required VoidCallback onTap,
   }) {
     final isFocused =
         !isProgressBarFocused && focusedIndex == index && showControls;
     return Container(
-      padding: const EdgeInsets.all(12),
+      height: 60,
+      alignment: Alignment.center,
+      padding: label != null
+          ? const EdgeInsets.symmetric(horizontal: 18)
+          : const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isFocused
             ? const Color(0xFFfb7299).withValues(alpha: 0.8)
@@ -285,7 +294,16 @@ class ControlsOverlay extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: isFocused ? Border.all(color: Colors.white, width: 3) : null,
       ),
-      child: Icon(icon, color: Colors.white, size: 36),
+      child: label != null
+          ? Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          : Icon(icon, color: Colors.white, size: 36),
     );
   }
 }
